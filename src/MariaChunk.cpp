@@ -120,6 +120,11 @@ int MariaChunk::value_bool(int j, size_t i) const {
   return static_cast<int>(fixed_cell(j, i)[0] == 1);
 }
 
+// Zero and partial zero dates are not valid dates
+static bool is_zero_date(const MYSQL_TIME* t) {
+  return t->year == 0 || t->month == 0 || t->day == 0;
+}
+
 static double time_of_day(const MYSQL_TIME* t) {
   return static_cast<double>(t->hour) * 3600.0 +
          static_cast<double>(t->minute) * 60.0 +
@@ -155,12 +160,18 @@ double MariaChunk::value_real(int j, size_t i) const {
     {
       MYSQL_TIME t;
       memcpy(&t, cell, sizeof(t));
+      if (is_zero_date(&t)) {
+        return NA_REAL;
+      }
       return static_cast<double>(days_from_civil(t.year, t.month, t.day));
     }
   case MY_DATE_TIME:
     {
       MYSQL_TIME t;
       memcpy(&t, cell, sizeof(t));
+      if (is_zero_date(&t)) {
+        return NA_REAL;
+      }
       const int days = days_from_civil(t.year, t.month, t.day);
       return static_cast<double>(days) * 86400.0 + time_of_day(&t);
     }
