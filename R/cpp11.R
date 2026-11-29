@@ -8,6 +8,10 @@ altrep_is_materialized_ <- function(x) {
   .Call(`_RMariaDB_altrep_is_materialized_`, x)
 }
 
+altrep_materialize_ <- function(x) {
+  invisible(.Call(`_RMariaDB_altrep_materialize_`, x))
+}
+
 altrep_chunk_use_count_ <- function(x) {
   .Call(`_RMariaDB_altrep_chunk_use_count_`, x)
 }

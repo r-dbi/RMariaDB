@@ -79,8 +79,8 @@ void MariaResultPrep::execute() {
   if (!has_result() && !is_statement_) {
     // try again after mysql_stmt_execute, in case pSpec_ == NULL
     pSpec_ = mysql_stmt_result_metadata(pStatement_);
-    // Before the chunk store, names, types and the output binding
-    // were never set up in this case.
+    // The metadata is available only now, so set up names, types and the output
+    // binding.
     setup_output();
   }
   if (!has_result()) {

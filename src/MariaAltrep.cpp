@@ -16,8 +16,7 @@
 
 // Eager conversion ------------------------------------------------------------
 
-// Converts column j of the chunk to a plain R vector.
-// Called from ALTREP methods, so it must not throw C++ exceptions.
+// The CHARSXP for cell (j, i) of the chunk.
 // The chunk is not R memory, so its buffers do not move during allocation.
 static SEXP chunk_string(const MariaChunk* chunk, int j, R_xlen_t i) {
   if (chunk->is_null(j, i)) {
@@ -43,6 +42,8 @@ static void chunk_strings_fill(const MariaChunk* chunk, int j, SEXP out) {
   }
 }
 
+// Converts column j of the chunk to a plain R vector.
+// Called from ALTREP methods, so it must not throw C++ exceptions.
 static SEXP chunk_column_materialize(const MariaChunk* chunk, int j) {
   const R_xlen_t n = static_cast<R_xlen_t>(chunk->n_rows());
   SEXP out = R_NilValue;
@@ -499,6 +500,15 @@ bool altrep_is_materialized_(SEXP x) {
 #else
   return false;
 #endif
+}
+
+// Forces materialization by requesting the data pointer, as any consumer of the
+// raw data would.
+[[cpp11::register]]
+void altrep_materialize_(SEXP x) {
+  if (!altrep_class_(x).empty()) {
+    (void)DATAPTR_RO(x);
+  }
 }
 
 // The number of references to the chunk behind an RMariaDB ALTREP vector,

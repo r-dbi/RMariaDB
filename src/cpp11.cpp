@@ -20,6 +20,14 @@ extern "C" SEXP _RMariaDB_altrep_is_materialized_(SEXP x) {
   END_CPP11
 }
 // MariaAltrep.cpp
+void altrep_materialize_(SEXP x);
+extern "C" SEXP _RMariaDB_altrep_materialize_(SEXP x) {
+  BEGIN_CPP11
+    altrep_materialize_(cpp11::as_cpp<cpp11::decay_t<SEXP>>(x));
+    return R_NilValue;
+  END_CPP11
+}
+// MariaAltrep.cpp
 int altrep_chunk_use_count_(SEXP x);
 extern "C" SEXP _RMariaDB_altrep_chunk_use_count_(SEXP x) {
   BEGIN_CPP11
@@ -187,6 +195,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_RMariaDB_altrep_chunk_use_count_",      (DL_FUNC) &_RMariaDB_altrep_chunk_use_count_,       1},
     {"_RMariaDB_altrep_class_",                (DL_FUNC) &_RMariaDB_altrep_class_,                 1},
     {"_RMariaDB_altrep_is_materialized_",      (DL_FUNC) &_RMariaDB_altrep_is_materialized_,       1},
+    {"_RMariaDB_altrep_materialize_",          (DL_FUNC) &_RMariaDB_altrep_materialize_,           1},
     {"_RMariaDB_connection_begin_transaction", (DL_FUNC) &_RMariaDB_connection_begin_transaction,  1},
     {"_RMariaDB_connection_commit",            (DL_FUNC) &_RMariaDB_connection_commit,             1},
     {"_RMariaDB_connection_create",            (DL_FUNC) &_RMariaDB_connection_create,            16},
