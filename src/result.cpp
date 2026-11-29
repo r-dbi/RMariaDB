@@ -25,9 +25,16 @@ cpp11::external_pointer<DbResult> result_create(
 
   DbResult* res =
     MariaResult::create_and_send_query(*con, sql, is_statement, immediate);
-  // Owned by R before warnings are raised, no leak if one becomes an error.
   cpp11::external_pointer<DbResult> out(res, true);
-  raise_deferred_warnings();
+  try {
+    raise_deferred_warnings();
+  } catch (...) {
+    // A warning turned into an error (warn = 2, an exiting handler):
+    // the caller never sees the result, release it now
+    // so that it does not stay the connection's current result.
+    out.reset();
+    throw;
+  }
   return out;
 }
 
