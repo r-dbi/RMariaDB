@@ -51,6 +51,65 @@ test_that("dbBind() on a result cancelled by a newer query fails cleanly (#622)"
   expect_warning(dbClearResult(rs), "already closed")
 })
 
+test_that("a query or dbDisconnect() from an interrupt handler stops dbFetch() cleanly (#621)", {
+  skip_on_cran()
+  skip_on_os("windows")
+
+  # 10000 rows, the fetch checks for interrupts every 1024 rows
+  digits <- "(SELECT 0 AS x UNION ALL SELECT 1 UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT 4 UNION ALL SELECT 5 UNION ALL SELECT 6 UNION ALL SELECT 7 UNION ALL SELECT 8 UNION ALL SELECT 9)"
+  sql <- paste0(
+    "SELECT a.x + 10 * b.x + 100 * c.x + 1000 * d.x AS n FROM ",
+    paste0(digits, " ", letters[1:4], collapse = ", ")
+  )
+
+  for (action in c("send", "disconnect")) {
+    # The pending interrupt can also be handled before the fetch starts,
+    # then the fetch fails as for any closed result: try again
+    for (attempt in 1:10) {
+      conn <- mariadbDefault()
+      rs <- dbSendQuery(conn, sql)
+      handled <- 0L
+      msg <- tryCatch(
+        withCallingHandlers(
+          {
+            tools::pskill(Sys.getpid(), tools::SIGINT)
+            dbFetch(rs)
+            "no error"
+          },
+          interrupt = function(c) {
+            handled <<- handled + 1L
+            suppressWarnings(
+              if (action == "send") {
+                dbClearResult(dbSendQuery(conn, "SELECT 1"))
+              } else {
+                dbDisconnect(conn)
+              }
+            )
+            invokeRestart("resume")
+          }
+        ),
+        error = conditionMessage
+      )
+      if (grepl("while it was being fetched", msg)) {
+        break
+      }
+      suppressWarnings(dbDisconnect(conn))
+    }
+
+    expect_equal(handled, 1L)
+    expect_match(msg, "The result was closed while it was being fetched")
+    expect_false(dbIsValid(rs))
+    expect_warning(dbClearResult(rs), "already closed")
+    if (action == "send") {
+      expect_true(dbIsValid(conn))
+      expect_equal(dbGetQuery(conn, "SELECT 1 AS a")$a, 1L)
+      dbDisconnect(conn)
+    } else {
+      expect_false(dbIsValid(conn))
+    }
+  }
+})
+
 test_that("dbDisconnect() doesn't read the remaining rows of a result", {
   skip_on_cran()
 

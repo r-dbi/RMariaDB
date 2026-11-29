@@ -146,6 +146,8 @@ bool MariaResultPrep::step() {
     }
     execute();
     update_metadata(false);
+    // A warning handler can have closed this result
+    check_open();
   }
 
   rowsFetched_++;
@@ -218,6 +220,9 @@ cpp11::list MariaResultPrep::fetch(int n_max) {
     ++i;
     if (i % 1024 == 0) {
       cpp11::check_user_interrupt();
+      // An interrupt handler that resumes can run a query or dbDisconnect(),
+      // which closes this result (#621)
+      check_open();
     }
   }
 
@@ -253,6 +258,13 @@ bool MariaResultPrep::complete() const {
   }
   return !has_result() ||  // query doesn't have results
          complete_;        // we've fetched all available results
+}
+
+void MariaResultPrep::check_open() const {
+  // close() has freed the statement, only the members of this object remain
+  if (pStatement_ == NULL || !pConn_->is_valid()) {
+    cpp11::stop("The result was closed while it was being fetched.");
+  }
 }
 
 void MariaResultPrep::throw_error() {
