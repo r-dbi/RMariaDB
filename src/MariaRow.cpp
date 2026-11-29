@@ -147,6 +147,11 @@ double MariaRow::value_date_time(int j) {
 
   MYSQL_TIME* mytime = (MYSQL_TIME*)&buffers_[j][0];
 
+  // Zero and partial zero dates are not valid dates
+  if (mytime->year == 0 || mytime->month == 0 || mytime->day == 0) {
+    return NA_REAL;
+  }
+
   const int days = days_from_civil(mytime->year, mytime->month, mytime->day);
   double date_time = static_cast<double>(days) * 86400.0 +
                      static_cast<double>(mytime->hour) * (60.0 * 60) +
@@ -162,6 +167,11 @@ double MariaRow::value_date(int j) {
   }
 
   MYSQL_TIME* mytime = (MYSQL_TIME*)&buffers_[j][0];
+
+  // Zero and partial zero dates are not valid dates
+  if (mytime->year == 0 || mytime->month == 0 || mytime->day == 0) {
+    return NA_REAL;
+  }
 
   const int days = days_from_civil(mytime->year, mytime->month, mytime->day);
   double date_time = static_cast<double>(days);
