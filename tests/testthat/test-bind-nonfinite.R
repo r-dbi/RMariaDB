@@ -18,7 +18,7 @@ test_that("dbBind() fails on times that can't be represented (#613)", {
       params = list(
         .POSIXct(c(1e13, -1e13, 0), tz = "UTC"),
         hms::hms(c(1e13, 0, 0)),
-        as.Date(c(0, 0, 0))
+        as.Date(c(0, 0, 0), origin = "1970-01-01")
       )
     ),
     "Can't represent 3 time value.* #1, #2"
@@ -27,7 +27,11 @@ test_that("dbBind() fails on times that can't be represented (#613)", {
     dbExecute(
       con,
       "INSERT INTO bind_out_of_range VALUES (?, ?, ?)",
-      params = list(.POSIXct(0, tz = "UTC"), hms::hms(0), as.Date(1e13))
+      params = list(
+        .POSIXct(0, tz = "UTC"),
+        hms::hms(0),
+        as.Date(1e13, origin = "1970-01-01")
+      )
     ),
     "Can't represent 1 time value.* #3"
   )
@@ -58,7 +62,7 @@ test_that("sqlData() fails on infinite times (#613)", {
   on.exit(dbDisconnect(con))
 
   df <- data.frame(i = 1:2)
-  df$d <- as.Date(c(-Inf, 0))
+  df$d <- as.Date(c(-Inf, 0), origin = "1970-01-01")
   expect_error(sqlData(con, df), "Can't represent 1 infinite time value.* `d`")
 })
 
@@ -82,7 +86,7 @@ test_that("dbBind() fails on infinite times (#613)", {
       params = list(
         .POSIXct(c(Inf, -Inf), tz = "UTC"),
         hms::hms(c(Inf, 0)),
-        as.Date(c(0, -Inf))
+        as.Date(c(0, -Inf), origin = "1970-01-01")
       )
     ),
     "Can't represent 4 infinite time value.* #1, #2, #3"
@@ -94,7 +98,7 @@ test_that("dbBind() fails on infinite times (#613)", {
       params = list(
         .POSIXct(0, tz = "UTC"),
         as.difftime(-Inf, units = "mins"),
-        as.Date(0)
+        as.Date(0, origin = "1970-01-01")
       )
     ),
     "Can't represent 1 infinite time value.* #2"
@@ -124,7 +128,7 @@ test_that("dbBind() binds missing times as NULL without a warning (#613)", {
       params = list(
         .POSIXct(c(NA, NaN), tz = "UTC"),
         hms::hms(c(NA, NaN)),
-        as.Date(c(NA, NaN))
+        as.Date(c(NA, NaN), origin = "1970-01-01")
       )
     )
   )
@@ -170,6 +174,10 @@ infile_connection <- function() {
     dbDisconnect(con)
     skip("LOAD DATA LOCAL INFILE not enabled")
   }
+  if (dbGetQuery(con, "SHOW VARIABLES LIKE 'local_infile'")$Value == "OFF") {
+    dbDisconnect(con)
+    skip("local_infile is set to OFF, can't test LOAD DATA INFILE")
+  }
   con
 }
 
@@ -181,7 +189,7 @@ test_that("dbWriteTable() with load_data_local_infile fails on infinite times (#
   df <- data.frame(i = 1:2)
   df$ts <- .POSIXct(c(Inf, 0), tz = "UTC")
   df$tm <- hms::hms(c(-Inf, 0))
-  df$d <- as.Date(c(0, Inf))
+  df$d <- as.Date(c(0, Inf), origin = "1970-01-01")
   df$dt <- as.difftime(c(-Inf, 1), units = "mins")
 
   dbExecute(
@@ -205,7 +213,7 @@ test_that("dbWriteTable() with load_data_local_infile writes missing times as NU
   df <- data.frame(i = 1:3)
   df$ts <- .POSIXct(c(NA, NaN, 0), tz = "UTC")
   df$tm <- hms::hms(c(NA, NaN, 0))
-  df$d <- as.Date(c(NA, NaN, 0))
+  df$d <- as.Date(c(NA, NaN, 0), origin = "1970-01-01")
   df$dt <- as.difftime(c(NA, NaN, 1), units = "mins")
 
   expect_no_warning(
@@ -236,7 +244,7 @@ test_that("dbWriteTable() with load_data_local_infile fails on times that can't 
   df <- data.frame(i = 1:2)
   df$ts <- .POSIXct(c(1e13, 0), tz = "UTC")
   df$tm <- hms::hms(c(-1e13, 0))
-  df$d <- as.Date(c(1e13, 0))
+  df$d <- as.Date(c(1e13, 0), origin = "1970-01-01")
   df$dt <- as.difftime(c(1e12, 1), units = "mins")
 
   expect_error(
@@ -259,7 +267,7 @@ test_that("dbAppendTable() with load_data_local_infile fails on times that can't
   df <- data.frame(i = 1:3)
   df$ts <- .POSIXct(c(Inf, 1e13, 0), tz = "UTC")
   df$tm <- hms::hms(c(-Inf, 1e13, 0))
-  df$d <- as.Date(c(Inf, 1e13, 0))
+  df$d <- as.Date(c(Inf, 1e13, 0), origin = "1970-01-01")
   expect_error(
     dbAppendTable(con, "bind_infile_append", df),
     "Can't represent 3 infinite time value.* `ts`, `tm`, `d`"
