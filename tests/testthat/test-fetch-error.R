@@ -3,6 +3,7 @@ test_that("an error during a fetch reports the server's message (#603)", {
   on.exit(dbDisconnect(con))
 
   # MySQL cannot refer to a temporary table twice in one query
+  dbExecute(con, "DROP TABLE IF EXISTS t603")
   dbExecute(con, "CREATE TABLE t603 (a INT)")
   on.exit(dbExecute(con, "DROP TABLE t603"), add = TRUE, after = FALSE)
   dbExecute(con, "INSERT INTO t603 VALUES (1), (2), (3), (4), (5), (6)")
