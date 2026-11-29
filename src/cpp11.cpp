@@ -6,10 +6,10 @@
 #include <R_ext/Visibility.h>
 
 // connection.cpp
-cpp11::external_pointer<DbConnectionPtr> connection_create(const cpp11::sexp& host, const cpp11::sexp& user, const cpp11::sexp& password, const cpp11::sexp& db, unsigned int port, const cpp11::sexp& unix_socket, unsigned long client_flag, const cpp11::sexp& group, const cpp11::sexp& default_file, const cpp11::sexp& ssl_key, const cpp11::sexp& ssl_cert, const cpp11::sexp& ssl_ca, const cpp11::sexp& ssl_capath, const cpp11::sexp& ssl_cipher, int timeout, bool reconnect);
-extern "C" SEXP _RMariaDB_connection_create(SEXP host, SEXP user, SEXP password, SEXP db, SEXP port, SEXP unix_socket, SEXP client_flag, SEXP group, SEXP default_file, SEXP ssl_key, SEXP ssl_cert, SEXP ssl_ca, SEXP ssl_capath, SEXP ssl_cipher, SEXP timeout, SEXP reconnect) {
+cpp11::external_pointer<DbConnectionPtr> connection_create(const cpp11::sexp& host, const cpp11::sexp& user, const cpp11::sexp& password, const cpp11::sexp& db, unsigned int port, const cpp11::sexp& unix_socket, unsigned long client_flag, const cpp11::sexp& group, const cpp11::sexp& default_file, const cpp11::sexp& ssl_key, const cpp11::sexp& ssl_cert, const cpp11::sexp& ssl_ca, const cpp11::sexp& ssl_capath, const cpp11::sexp& ssl_cipher, const cpp11::sexp& ssl_mode, int timeout, bool reconnect);
+extern "C" SEXP _RMariaDB_connection_create(SEXP host, SEXP user, SEXP password, SEXP db, SEXP port, SEXP unix_socket, SEXP client_flag, SEXP group, SEXP default_file, SEXP ssl_key, SEXP ssl_cert, SEXP ssl_ca, SEXP ssl_capath, SEXP ssl_cipher, SEXP ssl_mode, SEXP timeout, SEXP reconnect) {
   BEGIN_CPP11
-    return cpp11::as_sexp(connection_create(cpp11::as_cpp<cpp11::decay_t<const cpp11::sexp&>>(host), cpp11::as_cpp<cpp11::decay_t<const cpp11::sexp&>>(user), cpp11::as_cpp<cpp11::decay_t<const cpp11::sexp&>>(password), cpp11::as_cpp<cpp11::decay_t<const cpp11::sexp&>>(db), cpp11::as_cpp<cpp11::decay_t<unsigned int>>(port), cpp11::as_cpp<cpp11::decay_t<const cpp11::sexp&>>(unix_socket), cpp11::as_cpp<cpp11::decay_t<unsigned long>>(client_flag), cpp11::as_cpp<cpp11::decay_t<const cpp11::sexp&>>(group), cpp11::as_cpp<cpp11::decay_t<const cpp11::sexp&>>(default_file), cpp11::as_cpp<cpp11::decay_t<const cpp11::sexp&>>(ssl_key), cpp11::as_cpp<cpp11::decay_t<const cpp11::sexp&>>(ssl_cert), cpp11::as_cpp<cpp11::decay_t<const cpp11::sexp&>>(ssl_ca), cpp11::as_cpp<cpp11::decay_t<const cpp11::sexp&>>(ssl_capath), cpp11::as_cpp<cpp11::decay_t<const cpp11::sexp&>>(ssl_cipher), cpp11::as_cpp<cpp11::decay_t<int>>(timeout), cpp11::as_cpp<cpp11::decay_t<bool>>(reconnect)));
+    return cpp11::as_sexp(connection_create(cpp11::as_cpp<cpp11::decay_t<const cpp11::sexp&>>(host), cpp11::as_cpp<cpp11::decay_t<const cpp11::sexp&>>(user), cpp11::as_cpp<cpp11::decay_t<const cpp11::sexp&>>(password), cpp11::as_cpp<cpp11::decay_t<const cpp11::sexp&>>(db), cpp11::as_cpp<cpp11::decay_t<unsigned int>>(port), cpp11::as_cpp<cpp11::decay_t<const cpp11::sexp&>>(unix_socket), cpp11::as_cpp<cpp11::decay_t<unsigned long>>(client_flag), cpp11::as_cpp<cpp11::decay_t<const cpp11::sexp&>>(group), cpp11::as_cpp<cpp11::decay_t<const cpp11::sexp&>>(default_file), cpp11::as_cpp<cpp11::decay_t<const cpp11::sexp&>>(ssl_key), cpp11::as_cpp<cpp11::decay_t<const cpp11::sexp&>>(ssl_cert), cpp11::as_cpp<cpp11::decay_t<const cpp11::sexp&>>(ssl_ca), cpp11::as_cpp<cpp11::decay_t<const cpp11::sexp&>>(ssl_capath), cpp11::as_cpp<cpp11::decay_t<const cpp11::sexp&>>(ssl_cipher), cpp11::as_cpp<cpp11::decay_t<const cpp11::sexp&>>(ssl_mode), cpp11::as_cpp<cpp11::decay_t<int>>(timeout), cpp11::as_cpp<cpp11::decay_t<bool>>(reconnect)));
   END_CPP11
 }
 // connection.cpp
@@ -165,7 +165,7 @@ extern "C" {
 static const R_CallMethodDef CallEntries[] = {
     {"_RMariaDB_connection_begin_transaction", (DL_FUNC) &_RMariaDB_connection_begin_transaction,  1},
     {"_RMariaDB_connection_commit",            (DL_FUNC) &_RMariaDB_connection_commit,             1},
-    {"_RMariaDB_connection_create",            (DL_FUNC) &_RMariaDB_connection_create,            16},
+    {"_RMariaDB_connection_create",            (DL_FUNC) &_RMariaDB_connection_create,            17},
     {"_RMariaDB_connection_info",              (DL_FUNC) &_RMariaDB_connection_info,               1},
     {"_RMariaDB_connection_is_transacting",    (DL_FUNC) &_RMariaDB_connection_is_transacting,     1},
     {"_RMariaDB_connection_quote_string",      (DL_FUNC) &_RMariaDB_connection_quote_string,       2},
