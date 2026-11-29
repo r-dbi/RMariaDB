@@ -27,7 +27,11 @@ test_that("dbBind() fails on times that can't be represented (#613)", {
     dbExecute(
       con,
       "INSERT INTO bind_out_of_range VALUES (?, ?, ?)",
-      params = list(.POSIXct(0, tz = "UTC"), hms::hms(0), as.Date(1e13, origin = "1970-01-01"))
+      params = list(
+        .POSIXct(0, tz = "UTC"),
+        hms::hms(0),
+        as.Date(1e13, origin = "1970-01-01")
+      )
     ),
     "Can't represent 1 time value.* #3"
   )
@@ -169,6 +173,10 @@ infile_connection <- function() {
   if (!isTRUE(con@load_data_local_infile)) {
     dbDisconnect(con)
     skip("LOAD DATA LOCAL INFILE not enabled")
+  }
+  if (dbGetQuery(con, "SHOW VARIABLES LIKE 'local_infile'")$Value == "OFF") {
+    dbDisconnect(con)
+    skip("local_infile is set to OFF, can't test LOAD DATA INFILE")
   }
   con
 }
