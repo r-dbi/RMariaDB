@@ -3,7 +3,7 @@
 dbExistsTable_MariaDBConnection_character <- function(conn, name, ...) {
   stopifnot(length(name) == 1L)
   if (!dbIsValid(conn)) {
-    stopc("Invalid connection")
+    stopc("Invalid or closed connection")
   }
   tryCatch(
     {
