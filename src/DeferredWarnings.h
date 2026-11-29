@@ -24,9 +24,14 @@ void raise_deferred_warnings();
 
 // Warnings from destructors that run during garbage collection
 // belong to no particular call.
-// They are queued separately and signaled at top level
-// by a task callback registered in .onLoad(), see take_toplevel_warnings().
+// They are queued as pending and signaled at the start of the next call
+// into the library, see raise_pending_warnings().
 // Destructors only queue: they must never call into R.
-void defer_toplevel_warning(const std::string& msg);
+void defer_pending_warning(const std::string& msg);
+
+// Signals and clears the pending warnings.
+// Call at the start of an entry point, before any C++ work,
+// so that a warning turned into an error leaves no state changed.
+void raise_pending_warnings();
 
 #endif

@@ -2,7 +2,7 @@
 #include "DeferredWarnings.h"
 
 static std::vector<std::string> deferred_warnings;
-static std::vector<std::string> toplevel_warnings;
+static std::vector<std::string> pending_warnings;
 
 void defer_warning(const std::string& msg) {
   deferred_warnings.push_back(msg);
@@ -23,20 +23,15 @@ void raise_deferred_warnings() {
   }
 }
 
-void defer_toplevel_warning(const std::string& msg) {
-  toplevel_warnings.push_back(msg);
+void defer_pending_warning(const std::string& msg) {
+  pending_warnings.push_back(msg);
 }
 
-// Returns and clears the warnings queued by destructors,
-// R code signals them.
-[[cpp11::register]]
-cpp11::strings take_toplevel_warnings() {
+void raise_pending_warnings() {
   std::vector<std::string> warnings;
-  warnings.swap(toplevel_warnings);
+  warnings.swap(pending_warnings);
 
-  cpp11::writable::strings out(static_cast<R_xlen_t>(warnings.size()));
-  for (size_t i = 0; i < warnings.size(); ++i) {
-    out[static_cast<R_xlen_t>(i)] = warnings[i];
+  for (const auto& msg : warnings) {
+    cpp11::warning("%s", msg.c_str());
   }
-  return out;
 }

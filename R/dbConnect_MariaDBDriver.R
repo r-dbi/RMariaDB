@@ -178,10 +178,6 @@ dbConnect_MariaDBDriver <- function(
 
   reconnect <- isTRUE(reconnect)
 
-  # Fresh call, no result can be lost: signal leaks that were queued while
-  # R did not return to top level (servers, worker loops, quit() in a function)
-  raise_toplevel_warnings()
-
   ptr <- connection_create(
     host, username, password, dbname, as.integer(port), unix.socket,
     as.integer(client.flag), group, default.file,

@@ -10,6 +10,7 @@ cpp11::external_pointer<DbResult> result_create(
   bool is_statement = false,
   bool immediate = false
 ) {
+  raise_pending_warnings();
   clear_deferred_warnings();
 
   (*con)->check_connection();
@@ -54,6 +55,7 @@ bool result_valid(cpp11::external_pointer<DbResult> res_) {
 
 [[cpp11::register]]
 cpp11::list result_fetch(DbResult* res, const int n) {
+  raise_pending_warnings();
   clear_deferred_warnings();
   cpp11::list out = res->fetch(n);
   raise_deferred_warnings();
@@ -62,6 +64,7 @@ cpp11::list result_fetch(DbResult* res, const int n) {
 
 [[cpp11::register]]
 void result_bind(DbResult* res, cpp11::list params) {
+  raise_pending_warnings();
   clear_deferred_warnings();
   res->bind(params);
   raise_deferred_warnings();

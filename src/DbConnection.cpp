@@ -9,12 +9,14 @@ DbConnection::DbConnection()
 DbConnection::~DbConnection() {
   if (is_valid()) {
     // Queue only, a destructor must not call into R.
-    // The task callback signals it at top level,
+    // The next call into the library signals it,
     // the call that triggered garbage collection is unrelated.
     // A result keeps its connection alive,
     // so disconnect() finds no result here
     // and queues nothing for the current call.
-    defer_toplevel_warning(
+    defer_pending_warning(
+      "A connection from an earlier operation was garbage-collected "
+      "without dbDisconnect(): "
       "call dbDisconnect() when finished working with a connection"
     );
     disconnect();

@@ -5,13 +5,6 @@
 #include "cpp11/declarations.hpp"
 #include <R_ext/Visibility.h>
 
-// DeferredWarnings.cpp
-cpp11::strings take_toplevel_warnings();
-extern "C" SEXP _RMariaDB_take_toplevel_warnings() {
-  BEGIN_CPP11
-    return cpp11::as_sexp(take_toplevel_warnings());
-  END_CPP11
-}
 // connection.cpp
 cpp11::external_pointer<DbConnectionPtr> connection_create(const cpp11::sexp& host, const cpp11::sexp& user, const cpp11::sexp& password, const cpp11::sexp& db, unsigned int port, const cpp11::sexp& unix_socket, unsigned long client_flag, const cpp11::sexp& group, const cpp11::sexp& default_file, const cpp11::sexp& ssl_key, const cpp11::sexp& ssl_cert, const cpp11::sexp& ssl_ca, const cpp11::sexp& ssl_capath, const cpp11::sexp& ssl_cipher, int timeout, bool reconnect);
 extern "C" SEXP _RMariaDB_connection_create(SEXP host, SEXP user, SEXP password, SEXP db, SEXP port, SEXP unix_socket, SEXP client_flag, SEXP group, SEXP default_file, SEXP ssl_key, SEXP ssl_cert, SEXP ssl_ca, SEXP ssl_capath, SEXP ssl_cipher, SEXP timeout, SEXP reconnect) {
@@ -190,7 +183,6 @@ static const R_CallMethodDef CallEntries[] = {
     {"_RMariaDB_result_rows_affected",         (DL_FUNC) &_RMariaDB_result_rows_affected,          1},
     {"_RMariaDB_result_rows_fetched",          (DL_FUNC) &_RMariaDB_result_rows_fetched,           1},
     {"_RMariaDB_result_valid",                 (DL_FUNC) &_RMariaDB_result_valid,                  1},
-    {"_RMariaDB_take_toplevel_warnings",       (DL_FUNC) &_RMariaDB_take_toplevel_warnings,        0},
     {"_RMariaDB_version",                      (DL_FUNC) &_RMariaDB_version,                       0},
     {NULL, NULL, 0}
 };
