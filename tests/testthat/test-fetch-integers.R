@@ -253,7 +253,7 @@ test_that("bigint = applies to BIGINT", {
   )
 
   for (bigint in names(expected)) {
-    con <- mariadb_default(bigint = bigint)
+    con <- local_mariadb_bigint(bigint)
     dbExecute(con, "CREATE TEMPORARY TABLE test_fetch_bigint (id INT, x BIGINT)")
     dbExecute(
       con,
@@ -264,7 +264,6 @@ test_that("bigint = applies to BIGINT", {
       )
     )
     x <- dbGetQuery(con, "SELECT x FROM test_fetch_bigint ORDER BY id")$x
-    dbDisconnect(con)
 
     expect_identical(x, expected[[bigint]], label = bigint)
     expect_identical(
@@ -291,7 +290,7 @@ test_that("bigint = applies to BIGINT UNSIGNED", {
   )
 
   for (bigint in names(expected)) {
-    con <- mariadb_default(bigint = bigint)
+    con <- local_mariadb_bigint(bigint)
     dbExecute(con, "CREATE TEMPORARY TABLE test_fetch_bigint_unsigned (id INT, x BIGINT UNSIGNED)")
     dbExecute(
       con,
@@ -302,7 +301,6 @@ test_that("bigint = applies to BIGINT UNSIGNED", {
       )
     )
     x <- dbGetQuery(con, "SELECT x FROM test_fetch_bigint_unsigned ORDER BY id")$x
-    dbDisconnect(con)
 
     expect_identical(x, expected[[bigint]], label = bigint)
   }
@@ -326,13 +324,12 @@ test_that("dbColumnInfo() and empty fetches follow bigint =", {
   )
 
   for (bigint in names(types)) {
-    con <- mariadb_default(bigint = bigint)
+    con <- local_mariadb_bigint(bigint)
     dbExecute(con, "CREATE TEMPORARY TABLE test_fetch_column_info (b BIGINT, u BIGINT UNSIGNED, i INT UNSIGNED)")
     rs <- dbSendQuery(con, "SELECT b, u, i FROM test_fetch_column_info")
     info <- dbColumnInfo(rs)
     out <- dbFetch(rs, n = 0)
     dbClearResult(rs)
-    dbDisconnect(con)
 
     expect_identical(info$type, c(types[[bigint]], "double"), label = bigint)
     expect_identical(
