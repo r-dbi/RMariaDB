@@ -85,7 +85,10 @@ Expanded with \code{\link[=normalizePath]{normalizePath()}}.}
 This capability is disabled by default on the server side for recent versions of MySQL Server.}
 
 \item{bigint}{The R type that 64-bit integer types should be mapped to,
-default is \link[bit64:integer64]{bit64::integer64}, which allows the full range of 64 bit integers.}
+default is \link[bit64:integer64]{bit64::integer64}, which allows the full range of 64 bit integers.
+This applies to BIGINT columns only:
+INT UNSIGNED columns, and expressions the server types as INT UNSIGNED such as \code{CONNECTION_ID()} and \code{CRC32()},
+are returned as numeric, which holds their full range exactly.}
 
 \item{timeout}{Connection timeout, in seconds.
 Use \code{Inf} or a negative value for no timeout.}
