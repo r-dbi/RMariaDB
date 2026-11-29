@@ -10,7 +10,7 @@ namespace {
 
 // Marks a result busy while one of its fetches or binds runs.
 // R code can run meanwhile,
-// such as a calling handler of a warning that the fetch raises,
+// such as a condition handler or an interrupt handler,
 // and must not clear the result:
 // that would free the object that the fetch goes on with.
 // R_ExecWithCleanup() resets the flag when the body returns,
@@ -42,8 +42,8 @@ template <typename F>
 void run_guarded(bool& busy, F&& body) {
   if (busy) {
     throw std::runtime_error(
-      "Can't use a result while one of its fetches or binds is running, "
-      "as from a handler of a warning that it raised."
+      "Can't fetch or bind a result while one of its fetches or binds is "
+      "running, as from R code that it calls, such as a condition handler."
     );
   }
   busy = true;
@@ -87,13 +87,8 @@ bool DbResult::is_active() const {
   return pConn_->is_current_result(this);
 }
 
-void DbResult::check_not_busy() const {
-  if (busy_) {
-    cpp11::stop(
-      "Can't clear a result while one of its fetches or binds is running, "
-      "as from a handler of a warning that it raised."
-    );
-  }
+bool DbResult::busy() const {
+  return busy_;
 }
 
 int DbResult::n_rows_fetched() {

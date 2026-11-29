@@ -18,8 +18,13 @@ cpp11::external_pointer<DbResult> result_create(
 // TODO: figure out what is release in RSQLite
 [[cpp11::register]]
 void result_release(cpp11::external_pointer<DbResult> res) {
-  if (res.get() != NULL) {
-    res->check_not_busy();
+  DbResult* ptr = res.get();
+  if (ptr != NULL && ptr->busy()) {
+    // Freeing it would pull the statement from under the running fetch
+    cpp11::stop(
+      "Can't clear a result while one of its fetches or binds is running, "
+      "as from R code that it calls, such as a condition handler."
+    );
   }
   res.reset();
 }

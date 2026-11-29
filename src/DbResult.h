@@ -30,7 +30,7 @@ public:
 
   bool complete() const;
   bool is_active() const;
-  void check_not_busy() const;
+  bool busy() const;
   int n_rows_fetched();
   int n_rows_affected();
 
