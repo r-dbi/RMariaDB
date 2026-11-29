@@ -26,6 +26,7 @@ public:
 
   void init_binding(const cpp11::list& params);
   bool bind_next_row();
+  bool has_null() const;
 
 private:
   void binding_update(int j, enum_field_types type, int size);
