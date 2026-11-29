@@ -271,7 +271,10 @@ void DbConnection::connect(
     this->pConn_ = NULL;
     cpp11::stop(
       "Failed to connect: `ssl.mode = \"%s\"` requires TLS, "
-      "but the connection is not encrypted.",
+      "but the connection is not encrypted. "
+      "Authentication has already happened unencrypted; "
+      "`ssl.mode = \"verify_identity\"` with `ssl.ca` fails before "
+      "authentication.",
       ssl_mode_opt.mode.c_str()
     );
   }

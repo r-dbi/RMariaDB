@@ -42,5 +42,5 @@ tls_cipher <- function(con) {
 # MariaDB Connector/C reports its own version, 3.x,
 # the MySQL client library reports 8.0 or later.
 is_mariadb_connector_c <- function() {
-  dbGetInfo(MariaDB())$client.version < "5"
+  dbGetInfo(MariaDB())$client.version < package_version("5.0")
 }

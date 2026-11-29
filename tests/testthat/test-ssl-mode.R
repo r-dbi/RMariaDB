@@ -58,7 +58,7 @@ test_that("ssl.mode = 'verify_identity' fails without the CA (#631)", {
   tls_test_ca()
   version <- dbGetInfo(MariaDB())$client.version
   local <- tls_test_args()$host %in% c("127.0.0.1", "::1")
-  if (local && is_mariadb_connector_c() && version >= "3.4") {
+  if (local && is_mariadb_connector_c() && version >= package_version("3.4")) {
     skip("MariaDB Connector/C >= 3.4 accepts an untrusted certificate on 127.0.0.1")
   }
 

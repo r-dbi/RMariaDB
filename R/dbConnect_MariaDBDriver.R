@@ -62,15 +62,23 @@
 #'     but do not verify the server certificate.
 #'     Use this for a server with `require_secure_transport = ON`
 #'     or with a self-signed certificate.
+#'     With MariaDB Connector/C, a missing TLS layer is detected only after authentication,
+#'     so the credentials may already have been sent unencrypted;
+#'     `"verify_identity"` with `ssl.ca` fails before authentication.
 #'   - `"verify_ca"`: like `"required"`,
 #'     and also verify the server certificate against the CA given in `ssl.ca` or `ssl.capath`.
 #'     Only available with the MySQL client library.
 #'   - `"verify_identity"`: like `"verify_ca"`,
 #'     and also check that the host name matches the server certificate.
+#'     Without `ssl.ca` or `ssl.capath`,
+#'     MariaDB Connector/C 3.4 and later accept an untrusted certificate for the hosts `127.0.0.1` and `::1`.
 #'
 #'   Not all client libraries support all modes, an unsupported mode is an error.
 #'   Cannot be combined with the `CLIENT_SSL` or `CLIENT_SSL_VERIFY_SERVER_CERT` flags in `client.flag`.
-#'   With MariaDB Connector/C, TLS settings in an option file, see `group` and `default.file`, take precedence.
+#'   Option files, see `group` and `default.file`, are read when connecting.
+#'   With MariaDB Connector/C, their TLS settings take precedence over `ssl.mode`.
+#'   The MySQL client library 8.0 ignores `ssl-mode` in an option file,
+#'   but applies settings such as `ssl-ca` and `ssl-cipher`.
 #' @param ... Unused, needed for compatibility with generic.
 #' @param load_data_local_infile Set to `TRUE` to use `LOAD DATA LOCAL INFILE` in [dbWriteTable()] and [dbAppendTable()] by default.
 #'   This capability is disabled by default on the server side for recent versions of MySQL Server.

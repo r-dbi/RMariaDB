@@ -92,16 +92,24 @@ Cannot be combined with the other \verb{ssl.*} arguments.
 but do not verify the server certificate.
 Use this for a server with \code{require_secure_transport = ON}
 or with a self-signed certificate.
+With MariaDB Connector/C, a missing TLS layer is detected only after authentication,
+so the credentials may already have been sent unencrypted;
+\code{"verify_identity"} with \code{ssl.ca} fails before authentication.
 \item \code{"verify_ca"}: like \code{"required"},
 and also verify the server certificate against the CA given in \code{ssl.ca} or \code{ssl.capath}.
 Only available with the MySQL client library.
 \item \code{"verify_identity"}: like \code{"verify_ca"},
 and also check that the host name matches the server certificate.
+Without \code{ssl.ca} or \code{ssl.capath},
+MariaDB Connector/C 3.4 and later accept an untrusted certificate for the hosts \verb{127.0.0.1} and \verb{::1}.
 }
 
 Not all client libraries support all modes, an unsupported mode is an error.
 Cannot be combined with the \code{CLIENT_SSL} or \code{CLIENT_SSL_VERIFY_SERVER_CERT} flags in \code{client.flag}.
-With MariaDB Connector/C, TLS settings in an option file, see \code{group} and \code{default.file}, take precedence.}
+Option files, see \code{group} and \code{default.file}, are read when connecting.
+With MariaDB Connector/C, their TLS settings take precedence over \code{ssl.mode}.
+The MySQL client library 8.0 ignores \code{ssl-mode} in an option file,
+but applies settings such as \code{ssl-ca} and \code{ssl-cipher}.}
 
 \item{...}{Unused, needed for compatibility with generic.}
 
