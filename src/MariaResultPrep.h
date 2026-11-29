@@ -5,6 +5,7 @@
 #include <boost/shared_ptr.hpp>
 
 #include "MariaBinding.h"
+#include "MariaChunk.h"
 #include "MariaResultImpl.h"
 #include "MariaRow.h"
 #include "MariaTypes.h"
@@ -22,10 +23,12 @@ class MariaResultPrep : boost::noncopyable, public MariaResultImpl {
 
   int nCols_, nParams_;
   bool bound_, complete_;
+  bool output_ready_;
   bool is_statement_;
 
   std::vector<MariaFieldType> types_;
   std::vector<std::string> names_;
+  std::vector<MariaColumnInfo> info_;
   MariaBinding bindingInput_;
   MariaRow bindingOutput_;
 
@@ -43,6 +46,9 @@ public:
 
   virtual cpp11::list fetch(int n_max = -1);
 
+  // Fetches up to n_max rows (all for n_max < 0) without creating R objects.
+  MariaChunkPtr fetch_chunk(int n_max = -1);
+
   virtual int n_rows_affected();
   virtual int n_rows_fetched();
   virtual bool complete() const;
@@ -59,6 +65,7 @@ private:
   void NORET throw_error();
 
 private:
+  void setup_output();
   void cache_metadata();
 };
 

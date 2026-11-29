@@ -7,6 +7,8 @@
 
 #include "MariaTypes.h"
 
+class MariaChunk;
+
 class MariaRow : public boost::noncopyable {
   MYSQL_STMT* pStatement_;
 
@@ -24,23 +26,12 @@ public:
 
 public:
   void setup(MYSQL_STMT* pStatement, const std::vector<MariaFieldType>& types);
-  void set_list_value(SEXP x, int i, int j);
+  // Appends the current row, after a successful mysql_stmt_fetch().
+  void append_to(MariaChunk& chunk);
 
 private:
-  // Value accessors -----------------------------------------------------------
   bool is_null(int j);
-
-  int value_int(int j);
-  int value_bool(int j);
-  int64_t value_int64(int j);
-  double value_double(int j);
-  SEXP value_string(int j);
-  SEXP value_raw(int j);
-  double value_date_time(int j);
-  double value_date(int j);
-  double value_time(int j);
-
-  void fetch_buffer(int j);
+  void fetch_buffer(int j, unsigned char* dest, unsigned long length);
 };
 
 #endif

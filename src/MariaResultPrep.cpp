@@ -4,6 +4,9 @@
 #include "DbConnection.h"
 #include <mysqld_error.h>
 #include "MariaResult.h"
+#include "MariaAltrep.h"
+
+#include <algorithm>
 
 MariaResultPrep::MariaResultPrep(
   const DbConnectionPtr& pConn,
@@ -18,6 +21,7 @@ MariaResultPrep::MariaResultPrep(
       nParams_(0),
       bound_(false),
       complete_(false),
+      output_ready_(false),
       is_statement_(is_statement) {
   pStatement_ = mysql_stmt_init(pConn_->get_conn());
   if (pStatement_ == NULL) {
@@ -49,11 +53,7 @@ void MariaResultPrep::send_query(const std::string& sql) {
     bound_ = true;
   }
 
-  if (has_result()) {
-    // Query returns results, so cache column names and types
-    cache_metadata();
-    bindingOutput_.setup(pStatement_, types_);
-  }
+  setup_output();
 }
 
 void MariaResultPrep::close() {
@@ -79,6 +79,7 @@ void MariaResultPrep::execute() {
   if (!has_result() && !is_statement_) {
     // try again after mysql_stmt_execute, in case pSpec_ == NULL
     pSpec_ = mysql_stmt_result_metadata(pStatement_);
+    setup_output();
   }
   if (!has_result()) {
     rowsAffected_ += mysql_stmt_affected_rows(pStatement_);
@@ -104,6 +105,7 @@ void MariaResultPrep::bind(const cpp11::list& params) {
 
 cpp11::list MariaResultPrep::get_column_info() {
   using namespace cpp11::literals;
+  setup_output();
   cpp11::writable::strings names(nCols_), types(nCols_);
   for (int i = 0; i < nCols_; i++) {
     names[i] = names_[i];
@@ -155,6 +157,7 @@ cpp11::list MariaResultPrep::fetch(int n_max) {
   if (!bound_) {
     cpp11::stop("Query needs to be bound before fetching");
   }
+  setup_output();
   if (!has_result()) {
     if (names_.size() == 0) {
       cpp11::warning(
@@ -164,33 +167,39 @@ cpp11::list MariaResultPrep::fetch(int n_max) {
     }
     return df_create(types_, names_, 0);
   }
-
-  int n = (n_max < 0) ? 100 : n_max;
-  auto out = df_create(types_, names_, n);
-  if (n == 0) {
-    return out;
+  if (n_max == 0) {
+    // Plain vectors without S3 classes, as before the chunk store
+    return df_create(types_, names_, 0);
   }
 
+  // The data frame holds the only references to the chunk,
+  // so it is released when the last column is.
+  return df_from_chunk(fetch_chunk(n_max));
+}
+
+MariaChunkPtr MariaResultPrep::fetch_chunk(int n_max) {
+  if (!bound_) {
+    cpp11::stop("Query needs to be bound before fetching");
+  }
+
+  setup_output();
+
+  // The chunk takes the column metadata as it is at fetch time.
+  MariaChunkPtr chunk(new MariaChunk(info_));
+  if (!has_result() || n_max == 0) {
+    return chunk;
+  }
+
+  // Capped, so that a large n does not allocate for rows that never come
+  chunk->reserve(n_max < 0 ? 100 : std::min(n_max, 65536));
+
   int i = 0;
-
-  for (;;) {
-    if (i >= n && n_max > 0) {
-      break;
-    }
-
+  while (n_max < 0 || i < n_max) {
     if (!step()) {
       break;
     }
 
-    if (i >= n) {
-      n *= 2;
-      out = df_resize(out, n);
-    }
-
-    for (int j = 0; j < nCols_; ++j) {
-      // Rcout << i << "," << j << "\n";
-      bindingOutput_.set_list_value(out[j], i, j);
-    }
+    bindingOutput_.append_to(*chunk);
 
     ++i;
     if (i % 1024 == 0) {
@@ -198,14 +207,7 @@ cpp11::list MariaResultPrep::fetch(int n_max) {
     }
   }
 
-  // Trim back to what we actually used
-  if (i < n) {
-    out = df_resize(out, i);
-  }
-  // Set up S3 classes
-  df_s3(out, types_);
-
-  return out;
+  return chunk;
 }
 
 int MariaResultPrep::n_rows_affected() {
@@ -240,6 +242,18 @@ void MariaResultPrep::throw_error() {
   );
 }
 
+void MariaResultPrep::setup_output() {
+  // The metadata may become available only after mysql_stmt_execute().
+  if (!has_result() || output_ready_) {
+    return;
+  }
+
+  // Query returns results, so cache column names and types
+  cache_metadata();
+  bindingOutput_.setup(pStatement_, types_);
+  output_ready_ = true;
+}
+
 void MariaResultPrep::cache_metadata() {
   nCols_ = mysql_num_fields(pSpec_);
   MYSQL_FIELD* fields = mysql_fetch_fields(pSpec_);
@@ -252,5 +266,15 @@ void MariaResultPrep::cache_metadata() {
     MariaFieldType type =
       variable_type_from_field_type(fields[i].type, binary, length1);
     types_.push_back(type);
+
+    MariaColumnInfo info;
+    info.name = fields[i].name;
+    info.field_type = fields[i].type;
+    info.flags = fields[i].flags;
+    info.length = fields[i].length;
+    info.decimals = fields[i].decimals;
+    info.charsetnr = fields[i].charsetnr;
+    info.type = type;
+    info_.push_back(info);
   }
 }

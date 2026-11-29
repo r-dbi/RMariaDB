@@ -2,8 +2,9 @@
 
 #include "MariaRow.h"
 #include "MariaTypes.h"
-#include "MariaUtils.h"
-#include "integer64.h"
+#include "MariaChunk.h"
+
+#include <cstring>
 
 MariaRow::MariaRow() : pStatement_(NULL), n_(0) {}
 
@@ -72,7 +73,7 @@ void MariaRow::setup(
     lengths_[j] = buffers_[j].size();
     bindings_[j].buffer_length = buffers_[j].size();
     if (bindings_[j].buffer_length > 0) {
-      bindings_[j].buffer = &buffers_[j][0];
+      bindings_[j].buffer = buffers_[j].data();
     } else {
       bindings_[j].buffer = NULL;
     }
@@ -85,152 +86,60 @@ void MariaRow::setup(
   if (mysql_stmt_bind_result(pStatement, &bindings_[0]) != 0) {
     cpp11::stop("Error binding result: %s", mysql_stmt_error(pStatement));
   }
-
-  for (int j = 0; j < n_; ++j) {}
 }
 
 bool MariaRow::is_null(int j) {
   return nulls_[j] == 1;
 }
 
-int MariaRow::value_bool(int j) {
-  if (is_null(j)) {
-    return NA_LOGICAL;
-  } else {
-    return static_cast<int>(value_int(j) == 1);
+void MariaRow::append_to(MariaChunk& chunk) {
+  for (int j = 0; j < n_; ++j) {
+    if (is_null(j)) {
+      chunk.append_null(j);
+      continue;
+    }
+
+    switch (types_[j]) {
+    case MY_STR:
+    case MY_RAW:
+      {
+        const unsigned long length = lengths_[j];
+        unsigned char* dest = chunk.append_var(j, length);
+        fetch_buffer(j, dest, length);
+        if (types_[j] == MY_STR && memchr(dest, 0, length) != NULL) {
+          // Raise the same "embedded nul" error as before,
+          // at fetch time and not when the column is accessed.
+          cpp11::safe[Rf_mkCharLenCE](
+            reinterpret_cast<const char*>(dest),
+            static_cast<int>(length),
+            CE_UTF8
+          );
+        }
+        break;
+      }
+    default:
+      chunk.append_fixed(j, buffers_[j].data());
+      break;
+    }
   }
+  chunk.finish_row();
 }
 
-int MariaRow::value_int(int j) {
-  return is_null(j) ? NA_INTEGER : *((int*)&buffers_[j][0]);
-}
-
-int64_t MariaRow::value_int64(int j) {
-  return is_null(j) ? NA_INTEGER64 : *((int64_t*)&buffers_[j][0]);
-}
-
-double MariaRow::value_double(int j) {
-  return is_null(j) ? NA_REAL : *((double*)&buffers_[j][0]);
-}
-
-SEXP MariaRow::value_string(int j) {
-  if (is_null(j)) {
-    return NA_STRING;
-  }
-
-  fetch_buffer(j);
-  int len = static_cast<int>(buffers_[j].size());
-  if (len == 0) {
-    return R_BlankString;
-  }
-
-  const char* val = reinterpret_cast<const char*>(&buffers_[j][0]);
-  return Rf_mkCharLenCE(val, len, CE_UTF8);
-}
-
-SEXP MariaRow::value_raw(int j) {
-  if (is_null(j)) {
-    return R_NilValue;
-  }
-
-  fetch_buffer(j);
-  SEXP bytes = Rf_allocVector(RAWSXP, lengths_[j]);
-  memcpy(RAW(bytes), &buffers_[j][0], lengths_[j]);
-
-  return bytes;
-}
-
-double MariaRow::value_date_time(int j) {
-  if (is_null(j)) {
-    return NA_REAL;
-  }
-
-  MYSQL_TIME* mytime = (MYSQL_TIME*)&buffers_[j][0];
-
-  const int days = days_from_civil(mytime->year, mytime->month, mytime->day);
-  double date_time = static_cast<double>(days) * 86400.0 +
-                     static_cast<double>(mytime->hour) * (60.0 * 60) +
-                     static_cast<double>(mytime->minute) * 60.0 +
-                     static_cast<double>(mytime->second) +
-                     static_cast<double>(mytime->second_part) / 1000000.0;
-  return date_time;
-}
-
-double MariaRow::value_date(int j) {
-  if (is_null(j)) {
-    return NA_REAL;
-  }
-
-  MYSQL_TIME* mytime = (MYSQL_TIME*)&buffers_[j][0];
-
-  const int days = days_from_civil(mytime->year, mytime->month, mytime->day);
-  double date_time = static_cast<double>(days);
-  return date_time;
-}
-
-double MariaRow::value_time(int j) {
-  if (is_null(j)) {
-    return NA_REAL;
-  }
-
-  MYSQL_TIME* mytime = (MYSQL_TIME*)&buffers_[j][0];
-  return (static_cast<bool>(mytime->neg) ? -1.0 : 1.0) *
-         (static_cast<double>(mytime->hour) * 3600.0 +
-          static_cast<double>(mytime->minute) * 60.0 +
-          static_cast<double>(mytime->second) +
-          static_cast<double>(mytime->second_part) / 1000000.0);
-}
-
-void MariaRow::set_list_value(SEXP x, int i, int j) {
-  switch (types_[j]) {
-  case MY_INT32:
-    INTEGER(x)[i] = value_int(j);
-    break;
-  case MY_INT64:
-    INTEGER64(x)[i] = value_int64(j);
-    break;
-  case MY_DBL:
-    REAL(x)[i] = value_double(j);
-    break;
-  case MY_DATE:
-    REAL(x)[i] = value_date(j);
-    break;
-  case MY_DATE_TIME:
-    REAL(x)[i] = value_date_time(j);
-    break;
-  case MY_TIME:
-    REAL(x)[i] = value_time(j);
-    break;
-  case MY_STR:
-    SET_STRING_ELT(x, i, value_string(j));
-    break;
-  case MY_RAW:
-    SET_VECTOR_ELT(x, i, value_raw(j));
-    break;
-  case MY_LGL:
-    LOGICAL(x)[i] = value_bool(j);
-    break;
-  }
-}
-
-void MariaRow::fetch_buffer(int j) {
-  unsigned long length = lengths_[j];
-
-  buffers_[j].resize(length);
+void MariaRow::fetch_buffer(int j, unsigned char* dest, unsigned long length) {
   if (length == 0) {
     return;
   }
 
-  bindings_[j].buffer = &buffers_[j][0];  // might have moved
+  bindings_[j].buffer = dest;
   bindings_[j].buffer_length = length;
 
   int result = mysql_stmt_fetch_column(pStatement_, &bindings_[j], j, 0);
 
-  if (result != 0) {
-    cpp11::stop("Error fetching buffer: %s", mysql_stmt_error(pStatement_));
-  }
-
   // Reset buffer length to zero for next row
   bindings_[j].buffer = NULL;
   bindings_[j].buffer_length = 0;
+
+  if (result != 0) {
+    cpp11::stop("Error fetching buffer: %s", mysql_stmt_error(pStatement_));
+  }
 }
