@@ -58,10 +58,11 @@ MariaDB <- function() {
 #' The flags are provided for completeness.
 #' To enforce SSL for the DB connection, add the flag `CLIENT_SSL`.
 #'
-#' By default, the server rejects a function call with a space between the function name and the opening parenthesis,
-#' such as `SELECT EXTRACT (YEAR FROM date_col)`, with a syntax error (1064).
+#' By default, the server rejects some built-in functions, such as `EXTRACT` and `COUNT`,
+#' if a space separates the function name from the opening parenthesis, as in `SELECT EXTRACT (YEAR FROM date_col)`.
+#' The error is a syntax error (1064).
 #' Add the flag `CLIENT_IGNORE_SPACE` to make the server ignore such spaces for the connection.
-#' Alternatively, run `SET SESSION sql_mode = CONCAT(@@sql_mode, ',IGNORE_SPACE')` after connecting.
+#' Alternatively, run `SET SESSION sql_mode = CONCAT(@@@@sql_mode, ',IGNORE_SPACE')` after connecting.
 #' With this setting, the names of built-in functions become reserved words,
 #' so a table or column with such a name must be quoted with backticks.
 #' See <https://mariadb.com/kb/en/sql-mode/#ignore_space> for details.
