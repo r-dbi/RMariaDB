@@ -24,6 +24,7 @@ MariaDB()
   ssl.ca = NULL,
   ssl.capath = NULL,
   ssl.cipher = NULL,
+  ssl.mode = NULL,
   ...,
   groups = NULL,
   load_data_local_infile = FALSE,
@@ -76,6 +77,31 @@ Expanded with \code{\link[=normalizePath]{normalizePath()}}.}
 Expanded with \code{\link[=normalizePath]{normalizePath()}}.}
 
 \item{ssl.cipher}{(optional) string list of permitted ciphers to use for SSL encryption.}
+
+\item{ssl.mode}{(optional) string, how to secure the connection with TLS,
+modeled after the \code{--ssl-mode} option of the \code{mysql} command-line client:
+\itemize{
+\item \code{NULL} (default): keep the default of the client library.
+MariaDB Connector/C 3.4 and later use TLS and verify the server certificate,
+earlier versions use TLS only if one of the \verb{ssl.*} arguments is given;
+the MySQL client library uses TLS if the server supports it.
+\item \code{"disabled"}: do not use TLS.
+Cannot be combined with the other \verb{ssl.*} arguments.
+\item \code{"preferred"}: use TLS if the server supports it, without verifying the server certificate.
+\item \code{"required"}: fail if the connection cannot use TLS,
+but do not verify the server certificate.
+Use this for a server with \code{require_secure_transport = ON}
+or with a self-signed certificate.
+\item \code{"verify_ca"}: like \code{"required"},
+and also verify the server certificate against the CA given in \code{ssl.ca} or \code{ssl.capath}.
+Only available with the MySQL client library.
+\item \code{"verify_identity"}: like \code{"verify_ca"},
+and also check that the host name matches the server certificate.
+}
+
+Not all client libraries support all modes, an unsupported mode is an error.
+Cannot be combined with the \code{CLIENT_SSL} or \code{CLIENT_SSL_VERIFY_SERVER_CERT} flags in \code{client.flag}.
+With MariaDB Connector/C, TLS settings in an option file, see \code{group} and \code{default.file}, take precedence.}
 
 \item{...}{Unused, needed for compatibility with generic.}
 
@@ -170,14 +196,16 @@ con <- dbConnect(RMariaDB::MariaDB(),
 # directory). Then it's less likely you'll inadvertently share them.
 con <- dbConnect(RMariaDB::MariaDB(), group = "test")
 
-# To connect to a remote database and require the use of SSL
-(and an example of using environment variables for your sensitive info)
+# To connect to a remote database and require the use of TLS,
+# verifying the server certificate against a CA certificate
+# (and an example of using environment variables for your sensitive info)
 con <- dbConnect(RMariaDB::MariaDB(),
   dbname = Sys.getenv('DB_NAME'),
   host = Sys.getenv('DB_HOST'),
   user = Sys.getenv('DB_USER'),
   password = Sys.getenv('DB_PASSWORD'),
-  client.flag = CLIENT_SSL
+  ssl.mode = "verify_identity",
+  ssl.ca = "~/certs/server-ca.pem"
 )
 
 # Always cleanup by disconnecting the database

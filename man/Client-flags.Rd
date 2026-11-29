@@ -25,7 +25,16 @@
 \description{
 Use for the \code{client.flag} argument to \code{\link[DBI:dbConnect]{dbConnect()}}, multiple flags can be combined with \code{+} or \code{\link[=bitwOr]{bitwOr()}}.
 The flags are provided for completeness.
-To enforce SSL for the DB connection, add the flag \code{CLIENT_SSL}.
+}
+\details{
+To control TLS, use the \code{ssl.mode} argument to \link[=dbConnect,MariaDBDriver-method]{dbConnect()}
+instead of the flags \code{CLIENT_SSL} and \code{CLIENT_SSL_VERIFY_SERVER_CERT}.
+With the MySQL client library, \code{CLIENT_SSL} corresponds to \code{ssl.mode = "required"}.
+With MariaDB Connector/C, \code{CLIENT_SSL} requests TLS but keeps the default verification of the server certificate,
+which Connector/C 3.4 and later turn on.
+If verification is off and the server does not support TLS,
+Connector/C falls back to an unencrypted connection.
+\code{CLIENT_SSL_VERIFY_SERVER_CERT} corresponds to \code{ssl.mode = "verify_identity"} with both libraries.
 }
 \examples{
 \dontrun{
@@ -34,7 +43,7 @@ library(RMariaDB)
 con1 <- dbConnect(MariaDB(), client.flag = CLIENT_COMPRESS)
 con2 <- dbConnect(
   MariaDB(),
-  client.flag = bitwOr(CLIENT_COMPRESS, CLIENT_SSL)
+  client.flag = bitwOr(CLIENT_COMPRESS, CLIENT_FOUND_ROWS)
 )
 }
 

@@ -56,7 +56,15 @@ MariaDB <- function() {
 #'
 #' Use for the `client.flag` argument to [dbConnect()], multiple flags can be combined with `+` or [bitwOr()].
 #' The flags are provided for completeness.
-#' To enforce SSL for the DB connection, add the flag `CLIENT_SSL`.
+#'
+#' To control TLS, use the `ssl.mode` argument to [dbConnect()][dbConnect,MariaDBDriver-method]
+#' instead of the flags `CLIENT_SSL` and `CLIENT_SSL_VERIFY_SERVER_CERT`.
+#' With the MySQL client library, `CLIENT_SSL` corresponds to `ssl.mode = "required"`.
+#' With MariaDB Connector/C, `CLIENT_SSL` requests TLS but keeps the default verification of the server certificate,
+#' which Connector/C 3.4 and later turn on.
+#' If verification is off and the server does not support TLS,
+#' Connector/C falls back to an unencrypted connection.
+#' `CLIENT_SSL_VERIFY_SERVER_CERT` corresponds to `ssl.mode = "verify_identity"` with both libraries.
 #'
 #' @seealso
 #' The `flags` argument at https://mariadb.com/kb/en/library/mysql_real_connect.
@@ -68,7 +76,7 @@ MariaDB <- function() {
 #' con1 <- dbConnect(MariaDB(), client.flag = CLIENT_COMPRESS)
 #' con2 <- dbConnect(
 #'   MariaDB(),
-#'   client.flag = bitwOr(CLIENT_COMPRESS, CLIENT_SSL)
+#'   client.flag = bitwOr(CLIENT_COMPRESS, CLIENT_FOUND_ROWS)
 #' )
 #' }
 #'

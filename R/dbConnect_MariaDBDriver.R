@@ -49,6 +49,28 @@
 #' @param ssl.capath (optional) string of the path to a directory containing the trusted SSL CA certificates in PEM format.
 #'   Expanded with [normalizePath()].
 #' @param ssl.cipher (optional) string list of permitted ciphers to use for SSL encryption.
+#' @param ssl.mode (optional) string, how to secure the connection with TLS,
+#'   modeled after the `--ssl-mode` option of the `mysql` command-line client:
+#'   - `NULL` (default): keep the default of the client library.
+#'     MariaDB Connector/C 3.4 and later use TLS and verify the server certificate,
+#'     earlier versions use TLS only if one of the `ssl.*` arguments is given;
+#'     the MySQL client library uses TLS if the server supports it.
+#'   - `"disabled"`: do not use TLS.
+#'     Cannot be combined with the other `ssl.*` arguments.
+#'   - `"preferred"`: use TLS if the server supports it, without verifying the server certificate.
+#'   - `"required"`: fail if the connection cannot use TLS,
+#'     but do not verify the server certificate.
+#'     Use this for a server with `require_secure_transport = ON`
+#'     or with a self-signed certificate.
+#'   - `"verify_ca"`: like `"required"`,
+#'     and also verify the server certificate against the CA given in `ssl.ca` or `ssl.capath`.
+#'     Only available with the MySQL client library.
+#'   - `"verify_identity"`: like `"verify_ca"`,
+#'     and also check that the host name matches the server certificate.
+#'
+#'   Not all client libraries support all modes, an unsupported mode is an error.
+#'   Cannot be combined with the `CLIENT_SSL` or `CLIENT_SSL_VERIFY_SERVER_CERT` flags in `client.flag`.
+#'   With MariaDB Connector/C, TLS settings in an option file, see `group` and `default.file`, take precedence.
 #' @param ... Unused, needed for compatibility with generic.
 #' @param load_data_local_infile Set to `TRUE` to use `LOAD DATA LOCAL INFILE` in [dbWriteTable()] and [dbAppendTable()] by default.
 #'   This capability is disabled by default on the server side for recent versions of MySQL Server.
@@ -92,14 +114,16 @@
 #' # directory). Then it's less likely you'll inadvertently share them.
 #' con <- dbConnect(RMariaDB::MariaDB(), group = "test")
 #'
-#' # To connect to a remote database and require the use of SSL
-#' (and an example of using environment variables for your sensitive info)
+#' # To connect to a remote database and require the use of TLS,
+#' # verifying the server certificate against a CA certificate
+#' # (and an example of using environment variables for your sensitive info)
 #' con <- dbConnect(RMariaDB::MariaDB(),
 #'   dbname = Sys.getenv('DB_NAME'),
 #'   host = Sys.getenv('DB_HOST'),
 #'   user = Sys.getenv('DB_USER'),
 #'   password = Sys.getenv('DB_PASSWORD'),
-#'   client.flag = CLIENT_SSL
+#'   ssl.mode = "verify_identity",
+#'   ssl.ca = "~/certs/server-ca.pem"
 #' )
 #'
 #' # Always cleanup by disconnecting the database
@@ -131,6 +155,7 @@ dbConnect_MariaDBDriver <- function(
     ssl.ca = NULL,
     ssl.capath = NULL,
     ssl.cipher = NULL,
+    ssl.mode = NULL,
     ...,
     groups = NULL,
     load_data_local_infile = FALSE,
@@ -147,6 +172,27 @@ dbConnect_MariaDBDriver <- function(
     timeout <- -1L
   } else {
     timeout <- as.integer(timeout)
+  }
+
+  if (!is.null(ssl.mode)) {
+    ssl.mode <- rlang::arg_match0(
+      ssl.mode,
+      c("disabled", "preferred", "required", "verify_ca", "verify_identity")
+    )
+    ssl_flags <- bitwOr(CLIENT_SSL, CLIENT_SSL_VERIFY_SERVER_CERT)
+    if (bitwAnd(as.integer(client.flag), ssl_flags) != 0) {
+      stopc(
+        "Use either `ssl.mode` or the `CLIENT_SSL` and ",
+        "`CLIENT_SSL_VERIFY_SERVER_CERT` flags in `client.flag`, not both."
+      )
+    }
+    ssl_args <- list(ssl.key, ssl.cert, ssl.ca, ssl.capath, ssl.cipher)
+    if (ssl.mode == "disabled" && !all(vlapply(ssl_args, is.null))) {
+      stopc(
+        "`ssl.mode = \"disabled\"` cannot be combined with ",
+        "`ssl.key`, `ssl.cert`, `ssl.ca`, `ssl.capath`, or `ssl.cipher`."
+      )
+    }
   }
 
   # Make sure that `~` is resolved correctly:
@@ -184,7 +230,7 @@ dbConnect_MariaDBDriver <- function(
   ptr <- connection_create(
     host, username, password, dbname, as.integer(port), unix.socket,
     as.integer(client.flag), group, default.file,
-    ssl.key, ssl.cert, ssl.ca, ssl.capath, ssl.cipher,
+    ssl.key, ssl.cert, ssl.ca, ssl.capath, ssl.cipher, ssl.mode,
     timeout, reconnect
   )
 
