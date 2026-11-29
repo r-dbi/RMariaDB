@@ -1,0 +1,130 @@
+test_that("dbClearResult() from a warning handler during dbFetch() works (#601)", {
+  conn <- mariadbDefault()
+  on.exit(dbDisconnect(conn), add = TRUE)
+
+  for (immediate in c(FALSE, TRUE)) {
+    rs <- dbSendStatement(conn, "SET @a = 1", immediate = immediate)
+    messages <- character()
+    res <- withCallingHandlers(
+      dbFetch(rs),
+      warning = function(w) {
+        messages <<- c(messages, conditionMessage(w))
+        dbClearResult(rs)
+        invokeRestart("muffleWarning")
+      }
+    )
+
+    expect_equal(
+      messages,
+      "Use dbExecute() instead of dbGetQuery() for statements, and also avoid dbFetch()"
+    )
+    expect_equal(nrow(res), 0L)
+    expect_false(dbIsValid(rs))
+    expect_true(dbIsValid(conn))
+    expect_equal(dbGetQuery(conn, "SELECT @a AS a")$a, 1)
+  }
+})
+
+test_that("dbFetch() still warns for statements (#601)", {
+  conn <- mariadbDefault()
+  on.exit(dbDisconnect(conn), add = TRUE)
+
+  for (immediate in c(FALSE, TRUE)) {
+    rs <- dbSendStatement(conn, "SET @a = 1", immediate = immediate)
+    expect_warning(
+      res <- dbFetch(rs),
+      "Use dbExecute() instead of dbGetQuery() for statements",
+      fixed = TRUE
+    )
+    expect_equal(nrow(res), 0L)
+    expect_true(dbIsValid(rs))
+    dbClearResult(rs)
+  }
+})
+
+test_that("a warning turned into an error leaves the result usable (#601)", {
+  conn <- mariadbDefault()
+  on.exit(dbDisconnect(conn), add = TRUE)
+
+  for (immediate in c(FALSE, TRUE)) {
+    rs <- dbSendStatement(conn, "SET @a = 1", immediate = immediate)
+    withr::with_options(
+      list(warn = 2),
+      expect_error(dbFetch(rs), "Use dbExecute()", fixed = TRUE)
+    )
+    expect_true(dbIsValid(rs))
+    dbClearResult(rs)
+    expect_false(dbIsValid(rs))
+    expect_equal(dbGetQuery(conn, "SELECT 1 AS a")$a, 1)
+  }
+})
+
+test_that("dbClearResult() from a handler for cancelling the previous query works (#601)", {
+  conn <- mariadbDefault()
+  on.exit(dbDisconnect(conn), add = TRUE)
+
+  rs1 <- dbSendQuery(conn, "SELECT 1 AS a")
+  messages <- character()
+  rs2 <- withCallingHandlers(
+    dbSendQuery(conn, "SELECT 2 AS a"),
+    warning = function(w) {
+      messages <<- c(messages, conditionMessage(w))
+      dbClearResult(rs1)
+      invokeRestart("muffleWarning")
+    }
+  )
+  on.exit(dbClearResult(rs2), add = TRUE, after = FALSE)
+
+  expect_equal(messages, "Cancelling previous query")
+  expect_false(dbIsValid(rs1))
+  expect_equal(dbFetch(rs2)$a, 2)
+})
+
+test_that("dbDisconnect() from a handler for cancelling the previous query fails cleanly (#601)", {
+  conn <- mariadbDefault()
+
+  rs1 <- dbSendQuery(conn, "SELECT 1 AS a")
+  expect_error(
+    withCallingHandlers(
+      dbSendQuery(conn, "SELECT 2 AS a"),
+      warning = function(w) {
+        suppressWarnings(dbDisconnect(conn))
+        invokeRestart("muffleWarning")
+      }
+    ),
+    "Invalid connection"
+  )
+  expect_false(dbIsValid(conn))
+})
+
+test_that("cancelling the previous query still warns", {
+  conn <- mariadbDefault()
+  on.exit(dbDisconnect(conn), add = TRUE)
+
+  rs1 <- dbSendQuery(conn, "SELECT 1 AS a")
+  expect_warning(
+    rs2 <- dbSendQuery(conn, "SELECT 2 AS a"),
+    "Cancelling previous query",
+    fixed = TRUE
+  )
+  on.exit(dbClearResult(rs2), add = TRUE, after = FALSE)
+  expect_false(dbIsValid(rs1))
+  expect_equal(dbFetch(rs2)$a, 2)
+})
+
+test_that("a leaked connection warns without calling R from its destructor", {
+  conn <- mariadbDefault()
+  on.exit(dbDisconnect(conn), add = TRUE)
+
+  local({
+    leaked <- mariadbDefault()
+    NULL
+  })
+  # Used to terminate R: the warning became an error inside the destructor
+  withr::with_options(list(warn = 2), invisible(gc()))
+  expect_warning(
+    dbGetQuery(conn, "SELECT 1 AS a"),
+    "call dbDisconnect() when finished working with a connection",
+    fixed = TRUE
+  )
+})

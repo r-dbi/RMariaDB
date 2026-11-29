@@ -1,14 +1,16 @@
 #include "pch.h"
 #include "DbConnection.h"
 #include "DbResult.h"
+#include "DeferredWarnings.h"
 
 DbConnection::DbConnection()
     : pConn_(NULL), pCurrentResult_(NULL), transacting_(false) {}
 
 DbConnection::~DbConnection() {
   if (is_valid()) {
-    cpp11::warning(
-      std::string("call dbDisconnect() when finished working with a connection")
+    // Queue only, a destructor must not call into R.
+    // The next entry point that raises deferred warnings signals it.
+    defer_warning("call dbDisconnect() when finished working with a connection"
     );
     disconnect();
   }
@@ -175,11 +177,9 @@ void DbConnection::disconnect() {
   }
 
   if (has_query()) {
-    cpp11::warning(
-      std::string(
-        "There is a result object still in use.\n"
-        "The connection will be automatically released when it is closed"
-      )
+    defer_warning(
+      "There is a result object still in use.\n"
+      "The connection will be automatically released when it is closed"
     );
   }
 
@@ -258,11 +258,9 @@ void DbConnection::set_current_result(DbResult* pResult) {
     return;
   }
 
+  // result_create() warns about cancelling the previous query
+  // before any C++ work starts.
   if (pCurrentResult_ != NULL) {
-    if (pResult != NULL) {
-      cpp11::warning("Cancelling previous query");
-    }
-
     pCurrentResult_->close();
   }
   pCurrentResult_ = pResult;

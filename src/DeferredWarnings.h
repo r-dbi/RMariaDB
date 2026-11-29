@@ -1,0 +1,21 @@
+#ifndef __RMARIADB_DEFERRED_WARNINGS__
+#define __RMARIADB_DEFERRED_WARNINGS__
+
+#include <string>
+
+// Warnings raised while C++ code holds a result or a connection
+// are queued here instead of being signaled right away.
+// Signaling a warning runs R calling handlers,
+// which may clear the result or close the connection under our feet (#601).
+// The entry points in result.cpp and connection.cpp signal the queued warnings
+// after the C++ work is done, just before returning to R.
+// Destructors only queue: they must never call into R.
+void defer_warning(const std::string& msg);
+
+// Signals and clears all queued warnings.
+// Call only when no C++ object state is touched afterwards:
+// a calling handler may free it, and with options(warn = 2)
+// the first warning becomes an error that unwinds the caller.
+void raise_deferred_warnings();
+
+#endif

@@ -1,5 +1,6 @@
 #include "pch.h"
 #include "RMariaDB_types.h"
+#include "DeferredWarnings.h"
 
 [[cpp11::register]]
 cpp11::external_pointer<DbConnectionPtr> connection_create(
@@ -66,6 +67,7 @@ void connection_release(cpp11::external_pointer<DbConnectionPtr> con_) {
   DbConnectionPtr* con = con_.get();
   con->get()->disconnect();
   con_.reset();
+  raise_deferred_warnings();
 }
 
 [[cpp11::register]]
