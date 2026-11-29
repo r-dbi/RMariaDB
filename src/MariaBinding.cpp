@@ -1,5 +1,6 @@
 #include "pch.h"
 #include <math.h>
+#include <stdlib.h>
 #include "MariaBinding.h"
 #include "integer64.h"
 
@@ -154,8 +155,15 @@ bool MariaBinding::bind_next_row() {
         break;
       } else {
         double val = REAL(col)[i];
+        // The binary protocol sends the hours of a TIME value as one byte,
+        // so whole days go into the day field (#609).
+        const long long us_per_day = 86400LL * 1000000LL;
+        const long long micros = ::llround(val * 1000000.0);
         clear_date_buffer(j);
-        set_time_buffer(j, ::llround(val * 1000000.0));
+        set_time_buffer(j, micros % us_per_day);
+        time_buffers[j].neg = micros < 0;
+        time_buffers[j].day =
+          static_cast<unsigned int>(::llabs(micros / us_per_day));
         bindings[j].buffer_length = sizeof(MYSQL_TIME);
         bindings[j].buffer = &time_buffers[j];
       }

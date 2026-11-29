@@ -138,3 +138,44 @@ test_that("dbWriteTable() round-trips microseconds in DATETIME(6) and TIME(6) (#
   expect_equal(round(as.numeric(back$x) * 1e6), round(as.numeric(df$x) * 1e6))
   expect_equal(round(as.numeric(back$y) * 1e6), round(as.numeric(df$y) * 1e6))
 })
+
+test_that("dbBind() keeps TIME values of 256 hours or more (#609)", {
+  skip_on_cran()
+  con <- tryCatch(
+    mariadb_default(timezone = "UTC"),
+    error = function(e) skip("No default MariaDB database")
+  )
+  on.exit(dbDisconnect(con))
+
+  dbExecute(con, "CREATE TEMPORARY TABLE bind_time_hours (i INTEGER, y TIME(6))")
+
+  y <- hms::hms(
+    hours = c(255, 256, 300, 838, -255, -256, -300, -838, -24),
+    minutes = c(0, 0, 0, 59, 0, 0, 0, -59, 0),
+    seconds = c(0, 0, 0, 59.999999, 0, 0, 0, -59.999999, 0)
+  )
+  dbExecute(
+    con,
+    "INSERT INTO bind_time_hours VALUES (?, ?)",
+    params = list(seq_along(y), y)
+  )
+
+  res <- dbGetQuery(
+    con,
+    "SELECT CAST(y AS CHAR) AS y FROM bind_time_hours ORDER BY i"
+  )
+  expect_equal(
+    res$y,
+    c(
+      "255:00:00.000000",
+      "256:00:00.000000",
+      "300:00:00.000000",
+      "838:59:59.999999",
+      "-255:00:00.000000",
+      "-256:00:00.000000",
+      "-300:00:00.000000",
+      "-838:59:59.999999",
+      "-24:00:00.000000"
+    )
+  )
+})
