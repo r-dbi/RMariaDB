@@ -30,7 +30,7 @@ Imports:
     methods,
     rlang
 Suggests: 
-    DBItest (>= 1.7.2.9001),
+    DBItest (>= 1.9.0),
     decor,
     readr,
     rprojroot,
