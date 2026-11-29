@@ -67,6 +67,27 @@ runs:
         fi
       shell: bash
 
+    # MariaDB's root@localhost authenticates via unix_socket,
+    # which libmysqlclient (Homebrew mysql-client) does not support.
+    # Create a password user and point the `[rs-dbi]` group of ~/.my.cnf at it.
+    # `mysql_native_password` is the only plugin that MariaDB servers and
+    # libmysqlclient have in common
+    # (MySQL 9+ ships it as a separate client plugin in `plugin_dir`).
+    # The password is a throwaway CI credential on an ephemeral runner, not a secret.
+    - name: Create password-authenticated test user (macOS, MySQL client)
+      if: runner.os == 'macOS' && env.RMARIADB_CI_MYSQL_CLIENT == 'true'
+      run: |
+        mysql -e "CREATE USER IF NOT EXISTS 'rmariadb'@'localhost' IDENTIFIED VIA mysql_native_password USING PASSWORD('rmariadb'); CREATE USER IF NOT EXISTS 'rmariadb'@'127.0.0.1' IDENTIFIED VIA mysql_native_password USING PASSWORD('rmariadb'); GRANT ALL ON *.* TO 'rmariadb'@'localhost'; GRANT ALL ON *.* TO 'rmariadb'@'127.0.0.1'; FLUSH PRIVILEGES;"
+        cat >> ~/.my.cnf <<'CNF'
+        [rs-dbi]
+        user=rmariadb
+        password=rmariadb
+        host=127.0.0.1
+        port=3306
+        CNF
+        ls "$(brew --prefix mysql-client)/lib/plugin" || true
+      shell: bash
+
     # Runs after the server-side setup above, which needs the MariaDB CLI
     # (root uses unix_socket auth, which the MySQL 9 client cannot use).
     # setup-mariadb also runs on macOS and may put MariaDB's bin directory,
