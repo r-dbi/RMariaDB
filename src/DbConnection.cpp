@@ -176,8 +176,10 @@ void DbConnection::disconnect() {
 
   if (has_query()) {
     cpp11::warning(
-      std::string("There is a result object still in use.\n"
-                  "It has been closed with the connection.")
+      std::string(
+        "There is a result object still in use.\n"
+        "It has been closed with the connection."
+      )
     );
   }
 
