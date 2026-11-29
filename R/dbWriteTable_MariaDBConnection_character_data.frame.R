@@ -42,10 +42,6 @@ dbWriteTable_MariaDBConnection_character_data.frame <- function(conn, name, valu
     stopc("Cannot specify `field.types` with `append = TRUE`")
   }
 
-  # Fail on values that can't be written before the old table is dropped:
-  # DDL commits implicitly, so a later failure would lose the old table.
-  sql_data(value, conn, row.names)
-
   need_transaction <- !connection_is_transacting(conn@ptr)
   if (need_transaction) {
     dbBegin(conn)
