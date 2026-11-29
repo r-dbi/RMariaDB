@@ -257,6 +257,18 @@ bool MariaResultPrep::complete() const {
 }
 
 void MariaResultPrep::throw_error() {
+  // MariaDB Connector/C leaves the statement's error empty
+  // when the server fails during a fetch.
+  // The connection holds it then (#603).
+  if (mysql_stmt_errno(pStatement_) == 0) {
+    // The connection is NULL after it was closed.
+    MYSQL* conn = pConn_->get_conn();
+    if (conn != NULL && mysql_errno(conn) != 0) {
+      cpp11::stop("%s [%i]", mysql_error(conn), mysql_errno(conn));
+    }
+    cpp11::stop("Unknown error");
+  }
+
   cpp11::stop(
     "%s [%i]",
     mysql_stmt_error(pStatement_),
