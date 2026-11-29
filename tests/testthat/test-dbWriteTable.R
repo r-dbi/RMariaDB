@@ -58,14 +58,26 @@ test_that("can read file from disk", {
   expect_equal(dbReadTable(con, "dat"), expected)
 })
 
-test_that("converts NaN and Inf to NULL", {
+test_that("converts NaN to NULL", {
+  con <- mariadbDefault()
+  on.exit(dbDisconnect(con))
+
+  x <- data.frame(col1 = c(1.5, NA, 0, NaN))
+
+  dbWriteTable(con, "t1", x, overwrite = TRUE, temporary = TRUE)
+  expect_equal(dbReadTable(con, "t1"), data.frame(col1 = c(1.5, NA, 0, NA)))
+})
+
+test_that("fails on Inf", {
   con <- mariadbDefault()
   on.exit(dbDisconnect(con))
 
   x <- data.frame(col1 = c(-Inf, NA, 0, NaN, Inf))
 
-  dbWriteTable(con, "t1", x, overwrite = TRUE, temporary = TRUE)
-  expect_equal(dbReadTable(con, "t1"), data.frame(col1 = c(NA, NA, 0, NA, NA)))
+  expect_error(
+    dbWriteTable(con, "t1", x, overwrite = TRUE, temporary = TRUE),
+    "Can't represent 2 infinite numeric value.* `col1`"
+  )
 })
 
 test_that("write dates prior to 1970 (#232)", {

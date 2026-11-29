@@ -59,12 +59,24 @@ posixlt_to_posixct <- function(value, timezone) {
   value
 }
 
+# Infinite values are an error,
+# NaN is missing like NA and becomes NULL.
 numeric_to_finite <- function(value) {
   is_numeric <- vlapply(value, is.numeric) & !vlapply(value, is.integer)
-  value[is_numeric] <- lapply(value[is_numeric], function(x) {
+  n_infinite <- integer(length(value))
+  for (i in which(is_numeric)) {
+    x <- value[[i]]
+    n_infinite[[i]] <- sum(is.infinite(x))
     x[!is.finite(x)] <- NA
-    x
-  })
+    value[[i]] <- x
+  }
+  if (any(n_infinite > 0)) {
+    stopc(
+      "Can't represent ", sum(n_infinite), " infinite numeric value(s) in column(s) ",
+      column_labels(value, which(n_infinite > 0)),
+      ": use `NA` for missing values."
+    )
+  }
   value
 }
 
