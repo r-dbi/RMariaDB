@@ -10,6 +10,8 @@ add_library(RMariaDB
   DbResult.h
   DbResultImpl.h
   DbResultImplDecl.h
+  DeferredWarnings.cpp
+  DeferredWarnings.h
   MariaBinding.cpp
   MariaBinding.h
   MariaResult.cpp
