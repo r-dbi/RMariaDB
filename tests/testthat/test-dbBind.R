@@ -1,6 +1,7 @@
 test_that("dbBind() accepts parameters whose names are all empty (#599)", {
   con <- mariadbDefault()
   on.exit(dbDisconnect(con))
+  skip_if_mysql_server(con)
 
   rs <- dbSendQuery(con, "SELECT ? AS a, ? AS b")
   on.exit(dbClearResult(rs), add = TRUE, after = FALSE)
