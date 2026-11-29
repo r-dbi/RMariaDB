@@ -1,7 +1,9 @@
 #' @name query
 #' @usage NULL
 dbBind_MariaDBResult <- function(res, params, ...) {
-  if (!is.null(names(params))) {
+  # Empty and NA names are no names, as in the DBI specification for dbBind().
+  param_names <- names(params)
+  if (any(!is.na(param_names) & param_names != "")) {
     stopc("Cannot use named parameters for anonymous placeholders")
   }
 
