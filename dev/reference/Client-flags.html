@@ -45,6 +45,17 @@ To enforce SSL for the DB connection, add the flag <code>CLIENT_SSL</code>.</p>
 
 
     <div class="section level2">
+    <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
+    <p>By default, the server rejects some built-in functions, such as <code>EXTRACT</code> and <code>COUNT</code>,
+if a space separates the function name from the opening parenthesis, as in <code>SELECT EXTRACT (YEAR FROM date_col)</code>.
+The error is a syntax error (1064).
+Add the flag <code>CLIENT_IGNORE_SPACE</code> to make the server ignore such spaces for the connection.
+Alternatively, run <code>SET SESSION sql_mode = CONCAT(@@sql_mode, ',IGNORE_SPACE')</code> after connecting.
+With this setting, the names of built-in functions become reserved words,
+so a table or column with such a name must be quoted with backticks.
+See <a href="https://mariadb.com/kb/en/sql-mode/#ignore_space" class="external-link">https://mariadb.com/kb/en/sql-mode/#ignore_space</a> for details.</p>
+    </div>
+    <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>
     <div class="dont-index"><p>The <code>flags</code> argument at https://mariadb.com/kb/en/library/mysql_real_connect.</p></div>
     </div>
@@ -59,6 +70,10 @@ To enforce SSL for the DB connection, add the flag <code>CLIENT_SSL</code>.</p>
 <span class="r-in"><span>  <span class="fu"><a href="dbConnect-MariaDBDriver-method.html">MariaDB</a></span><span class="op">(</span><span class="op">)</span>,</span></span>
 <span class="r-in"><span>  client.flag <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/bitwise.html" class="external-link">bitwOr</a></span><span class="op">(</span><span class="va">CLIENT_COMPRESS</span>, <span class="va">CLIENT_SSL</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="op">)</span></span></span>
+<span class="r-in"><span></span></span>
+<span class="r-in"><span><span class="co"># Allow a space between a function name and the opening parenthesis</span></span></span>
+<span class="r-in"><span><span class="va">con3</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://dbi.r-dbi.org/reference/dbConnect.html" class="external-link">dbConnect</a></span><span class="op">(</span><span class="fu"><a href="dbConnect-MariaDBDriver-method.html">MariaDB</a></span><span class="op">(</span><span class="op">)</span>, client.flag <span class="op">=</span> <span class="va">CLIENT_IGNORE_SPACE</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="fu"><a href="https://dbi.r-dbi.org/reference/dbGetQuery.html" class="external-link">dbGetQuery</a></span><span class="op">(</span><span class="va">con3</span>, <span class="st">"SELECT EXTRACT (YEAR FROM DATE '2024-01-15') AS y"</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="op">}</span> <span class="co"># }</span></span></span>
 <span class="r-in"><span></span></span>
 </code></pre></div>
