@@ -297,8 +297,13 @@ void MariaResultPrep::cache_metadata() {
 
     bool binary = fields[i].charsetnr == 63;
     bool length1 = fields[i].length == 1;
-    MariaFieldType type =
-      variable_type_from_field_type(fields[i].type, binary, length1);
+    bool is_unsigned = (fields[i].flags & UNSIGNED_FLAG) != 0;
+    MariaFieldType type = variable_type_from_field_type(
+      fields[i].type,
+      binary,
+      length1,
+      is_unsigned
+    );
     types_.push_back(type);
   }
 }
@@ -362,7 +367,7 @@ void MariaResultPrep::update_metadata(bool first_set) {
 
   // Copy the fields and free the metadata before computing the types,
   // so that an error (or a warning turned error) cannot leak it.
-  // Only the type, charset and length of the copies are used,
+  // Only the type, flags, charset and length of the copies are used,
   // their string members point into the freed metadata.
   MYSQL_FIELD* spec_fields = mysql_fetch_fields(spec);
   std::vector<MYSQL_FIELD> fields(spec_fields, spec_fields + nCols_);
@@ -378,17 +383,26 @@ void MariaResultPrep::update_metadata(bool first_set) {
     }
     if (is_null_column(fields[i])) {
       if (first_set) {
-        types[i] =
-          null_string_param
-            ? MY_STR
-            : variable_type_from_field_type(MYSQL_TYPE_NULL, false, false);
+        types[i] = null_string_param ? MY_STR
+                                     : variable_type_from_field_type(
+                                         MYSQL_TYPE_NULL,
+                                         false,
+                                         false,
+                                         false
+                                       );
       }
       continue;
     }
 
     bool binary = fields[i].charsetnr == 63;
     bool length1 = fields[i].length == 1;
-    types[i] = variable_type_from_field_type(fields[i].type, binary, length1);
+    bool is_unsigned = (fields[i].flags & UNSIGNED_FLAG) != 0;
+    types[i] = variable_type_from_field_type(
+      fields[i].type,
+      binary,
+      length1,
+      is_unsigned
+    );
     if (!first_set && types[i] != types_[i] && mismatch < 0) {
       mismatch = i;
     }
