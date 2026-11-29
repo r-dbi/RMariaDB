@@ -52,15 +52,13 @@ void MariaRow::setup(
       break;
     case MY_STR:
       bindings_[j].buffer_type = MYSQL_TYPE_STRING;
-      buffers_[j].resize(0);
-      // buffers might be arbitrary length, so leave size and use
-      // alternative strategy: see fetch_buffer() for details
+      // Values might be arbitrary length: see fetch_buffer() for details
+      buffers_[j].resize(kVarBufferSize);
       break;
     case MY_RAW:
       bindings_[j].buffer_type = MYSQL_TYPE_BLOB;
-      buffers_[j].resize(0);
-      // buffers might be arbitrary length, so leave size and use
-      // alternative strategy: see fetch_buffer() for details
+      // Values might be arbitrary length: see fetch_buffer() for details
+      buffers_[j].resize(kVarBufferSize);
       break;
     case MY_LGL:
       // BIT(1) is bound to logical, in absence of dedicated type
@@ -85,8 +83,6 @@ void MariaRow::setup(
   if (mysql_stmt_bind_result(pStatement, &bindings_[0]) != 0) {
     cpp11::stop("Error binding result: %s", mysql_stmt_error(pStatement));
   }
-
-  for (int j = 0; j < n_; ++j) {}
 }
 
 bool MariaRow::is_null(int j) {
@@ -118,13 +114,13 @@ SEXP MariaRow::value_string(int j) {
     return NA_STRING;
   }
 
-  fetch_buffer(j);
-  int len = static_cast<int>(buffers_[j].size());
+  const unsigned char* data = fetch_buffer(j);
+  int len = static_cast<int>(lengths_[j]);
   if (len == 0) {
     return R_BlankString;
   }
 
-  const char* val = reinterpret_cast<const char*>(&buffers_[j][0]);
+  const char* val = reinterpret_cast<const char*>(data);
   return Rf_mkCharLenCE(val, len, CE_UTF8);
 }
 
@@ -133,9 +129,11 @@ SEXP MariaRow::value_raw(int j) {
     return R_NilValue;
   }
 
-  fetch_buffer(j);
+  const unsigned char* data = fetch_buffer(j);
   SEXP bytes = Rf_allocVector(RAWSXP, lengths_[j]);
-  memcpy(RAW(bytes), buffers_[j].data(), lengths_[j]);
+  if (lengths_[j] > 0) {
+    memcpy(RAW(bytes), data, lengths_[j]);
+  }
 
   return bytes;
 }
@@ -223,24 +221,36 @@ void MariaRow::set_list_value(SEXP x, int i, int j) {
   }
 }
 
-void MariaRow::fetch_buffer(int j) {
+// A string or blob column is bound to a buffer of kVarBufferSize bytes.
+// mysql_stmt_fetch() copies as much of the value as fits
+// and reports its full length.
+// A longer value is fetched again in full into a separate buffer,
+// the bound one must not move.
+// The bound buffer must not be empty:
+// the client libraries convert a floating-point value to a string
+// with no more characters than the buffer holds,
+// and report the length of that shortened string.
+// With an empty buffer, MySQL's libmysqlclient
+// reads a DOUBLE value of a column typed as a string as "".
+const unsigned char* MariaRow::fetch_buffer(int j) {
   unsigned long length = lengths_[j];
-
-  buffers_[j].resize(length);
-  if (length == 0) {
-    return;
+  if (length <= buffers_[j].size()) {
+    return buffers_[j].data();
   }
 
-  bindings_[j].buffer = &buffers_[j][0];  // might have moved
-  bindings_[j].buffer_length = length;
+  long_buffer_.resize(length);
 
-  int result = mysql_stmt_fetch_column(pStatement_, &bindings_[j], j, 0);
+  MYSQL_BIND binding = bindings_[j];
+  binding.buffer = long_buffer_.data();
+  binding.buffer_length = length;
 
+  int result = mysql_stmt_fetch_column(pStatement_, &binding, j, 0);
   if (result != 0) {
     cpp11::stop("Error fetching buffer: %s", mysql_stmt_error(pStatement_));
   }
+  if (lengths_[j] != length) {
+    cpp11::stop("Error fetching buffer: the length of the value has changed");
+  }
 
-  // Reset buffer length to zero for next row
-  bindings_[j].buffer = NULL;
-  bindings_[j].buffer_length = 0;
+  return long_buffer_.data();
 }

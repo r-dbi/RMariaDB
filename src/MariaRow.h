@@ -17,6 +17,11 @@ class MariaRow : public boost::noncopyable {
   std::vector<std::vector<unsigned char> > buffers_;
   std::vector<unsigned long> lengths_;
   boost::container::vector<my_bool> nulls_, errors_;
+  std::vector<unsigned char> long_buffer_;
+
+  // Initial size of the buffers for string and blob columns,
+  // large enough for any floating-point value converted to a string
+  static const unsigned long kVarBufferSize = 256;
 
 public:
   MariaRow();
@@ -40,7 +45,7 @@ private:
   double value_date(int j);
   double value_time(int j);
 
-  void fetch_buffer(int j);
+  const unsigned char* fetch_buffer(int j);
 };
 
 #endif
