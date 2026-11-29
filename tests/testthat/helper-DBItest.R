@@ -26,9 +26,7 @@ if (rlang::is_installed("DBItest")) DBItest::make_context(
 
     # Enabled by dbitest_version = "1.9.0", not yet supported:
     "fetch_na_rows",                              # dbFetch(n = NA) errors
-    "reexport",                                   # the Arrow generics are not reexported from DBI
-    # The default dbCreateTableArrow() creates zero-width character columns:
-    # "Data too long for column"
+    # TODO issue: dbCreateTable() gives VARCHAR(1) for zero-row character columns, "Data too long for column"
     "arrow_write_table_arrow_overwrite",
     "arrow_write_table_arrow_overwrite_missing",
     "arrow_write_table_arrow_append",
@@ -36,7 +34,7 @@ if (rlang::is_installed("DBItest")) DBItest::make_context(
     "arrow_write_table_arrow_temporary_1",
     "arrow_write_table_arrow_visible_in_other_connection_[123]",
     "arrow_(write|append)_table_arrow_roundtrip_(keywords|quotes|character|character_native|factor)",
-    # nanoarrow warns about loss of precision in the conversion to double()
+    # TODO issue: nanoarrow warns about loss of precision for any int64 beyond 2^53, even if exact
     "arrow_(write|append)_table_arrow_roundtrip_timestamp_extended",
 
     NULL
