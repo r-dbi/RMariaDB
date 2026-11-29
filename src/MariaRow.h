@@ -8,6 +8,7 @@
 #include "MariaTypes.h"
 
 class MariaChunk;
+struct MariaColumnInfo;
 
 class MariaRow : public boost::noncopyable {
   MYSQL_STMT* pStatement_;
@@ -25,7 +26,7 @@ public:
   ~MariaRow();
 
 public:
-  void setup(MYSQL_STMT* pStatement, const std::vector<MariaFieldType>& types);
+  void setup(MYSQL_STMT* pStatement, const std::vector<MariaColumnInfo>& info);
   // Appends the current row, after a successful mysql_stmt_fetch().
   void append_to(MariaChunk& chunk);
 

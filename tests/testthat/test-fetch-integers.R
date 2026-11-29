@@ -1,0 +1,281 @@
+test_that("unsigned TINYINT, SMALLINT, MEDIUMINT and YEAR are integer", {
+  con <- mariadbDefault()
+  withr::defer(dbDisconnect(con))
+
+  dbExecute(
+    con,
+    paste(
+      "CREATE TEMPORARY TABLE test_fetch_small_unsigned",
+      "(id INT, ti TINYINT UNSIGNED, si SMALLINT UNSIGNED, mi MEDIUMINT UNSIGNED, y YEAR)"
+    )
+  )
+  dbExecute(
+    con,
+    paste(
+      "INSERT INTO test_fetch_small_unsigned VALUES",
+      "(1, 255, 65535, 16777215, 2155), (2, 0, 0, 0, 1901), (3, NULL, NULL, NULL, NULL)"
+    )
+  )
+
+  out <- dbGetQuery(con, "SELECT ti, si, mi, y FROM test_fetch_small_unsigned ORDER BY id")
+
+  expect_identical(out$ti, c(255L, 0L, NA))
+  expect_identical(out$si, c(65535L, 0L, NA))
+  expect_identical(out$mi, c(16777215L, 0L, NA))
+  expect_identical(out$y, c(2155L, 1901L, NA))
+})
+
+test_that("INT UNSIGNED is an exact double (#132, #412)", {
+  con <- mariadbDefault()
+  withr::defer(dbDisconnect(con))
+
+  dbExecute(con, "CREATE TEMPORARY TABLE test_fetch_int_unsigned (id INT, i INT UNSIGNED)")
+  dbExecute(
+    con,
+    paste(
+      "INSERT INTO test_fetch_int_unsigned VALUES",
+      "(1, 0), (2, 2147483647), (3, 2147483648), (4, 4294967295), (5, NULL)"
+    )
+  )
+
+  out <- dbGetQuery(con, "SELECT i FROM test_fetch_int_unsigned ORDER BY id")
+
+  expect_identical(out$i, c(0, 2147483647, 2147483648, 4294967295, NA))
+  expect_identical(altrep_class_(out$i), "mariadb_altreal")
+})
+
+test_that("BIGINT UNSIGNED is mariadb_uint64 with exact values (#593)", {
+  con <- mariadbDefault()
+  withr::defer(dbDisconnect(con))
+
+  values <- c(
+    "0", "2147483648", "4294967295", "9007199254740992", "9007199254740993",
+    "9223372036854775807", "9223372036854775808", "18446744073709551615"
+  )
+  dbExecute(con, "CREATE TEMPORARY TABLE test_fetch_uint64 (id INT, x BIGINT UNSIGNED)")
+  dbExecute(
+    con,
+    paste0(
+      "INSERT INTO test_fetch_uint64 VALUES ",
+      paste0("(", seq_along(values), ", ", values, ")", collapse = ", "),
+      ", (9, NULL)"
+    )
+  )
+
+  x <- dbGetQuery(con, "SELECT x FROM test_fetch_uint64 ORDER BY id")$x
+
+  expect_s3_class(x, c("mariadb_uint64", "numeric"), exact = TRUE)
+  expect_identical(altrep_class_(x), "mariadb_altreal")
+  # The doubles are rounded beyond 2^53
+  expect_identical(unclass(x), c(as.numeric(values), NA))
+
+  expect_identical(as.character(x), c(values, NA))
+  expect_identical(format(x), format(c(values, "NA"), justify = "right"))
+  expect_output(print(x), "18446744073709551615", fixed = TRUE)
+
+  expect_warning(
+    x64 <- bit64::as.integer64(x),
+    "2 value(s) of 2^63 or above",
+    fixed = TRUE
+  )
+  expect_identical(x64, bit64::as.integer64(c(values[1:6], NA, NA, NA)))
+
+  # Methods still read the storage after the column is materialized
+  altrep_materialize_(x)
+  expect_true(altrep_is_materialized_(x))
+  expect_identical(as.character(x), c(values, NA))
+
+  # Arithmetic returns plain doubles
+  expect_identical(x + 0, c(as.numeric(values), NA))
+  expect_identical(as.character(x), c(values, NA))
+})
+
+test_that("subsetting mariadb_uint64 keeps the exact values", {
+  con <- mariadbDefault()
+  withr::defer(dbDisconnect(con))
+
+  values <- c("18446744073709551615", "9007199254740993", NA, "9223372036854775808")
+  dbExecute(con, "CREATE TEMPORARY TABLE test_fetch_uint64_subset (id INT, x BIGINT UNSIGNED)")
+  dbExecute(
+    con,
+    paste(
+      "INSERT INTO test_fetch_uint64_subset VALUES",
+      "(1, 18446744073709551615), (2, 9007199254740993), (3, NULL), (4, 9223372036854775808)"
+    )
+  )
+
+  out <- dbGetQuery(con, "SELECT id, x FROM test_fetch_uint64_subset ORDER BY id")
+  x <- out$x
+
+  expect_s3_class(x[2:3], "mariadb_uint64")
+  expect_identical(as.character(x[2:3]), values[2:3])
+  expect_identical(as.character(x[2:3][1]), values[2])
+  expect_identical(as.character(x[-1]), values[-1])
+  expect_identical(as.character(x[c(4, NA, 10)]), c(values[4], NA, NA))
+  expect_identical(as.character(x[x > 1e16]), c(values[1], NA, values[4]))
+  expect_identical(as.character(head(x, 2)), values[1:2])
+  expect_identical(as.character(rev(x)), rev(values))
+  expect_identical(as.character(out[2:3, ]$x), values[2:3])
+  expect_identical(as.character(x[0]), character())
+  expect_identical(
+    bit64::as.integer64(x[2]),
+    bit64::as.integer64("9007199254740993")
+  )
+
+  # Modifying a copy leaves the original exact,
+  # the copy works on its doubles
+  y <- x
+  y[1] <- 5
+  expect_identical(as.character(y), c("5", "9007199254740992", NA, values[4]))
+  expect_identical(as.character(x), values)
+})
+
+test_that("bigint = applies to BIGINT", {
+  # mariadbDefault() skips if the test database is not available,
+  # mariadb_default() is needed for the bigint argument
+  dbDisconnect(mariadbDefault())
+
+  values <- c(
+    "2147483647", "2147483648", "-2147483647", "-2147483648",
+    "9007199254740993", "9223372036854775807", "-9223372036854775807"
+  )
+  expected <- list(
+    integer64 = bit64::as.integer64(c(values, NA)),
+    integer = c(2147483647L, NA, -2147483647L, NA, NA, NA, NA, NA),
+    numeric = c(as.numeric(values), NA),
+    character = c(values, NA)
+  )
+
+  for (bigint in names(expected)) {
+    con <- mariadb_default(bigint = bigint)
+    dbExecute(con, "CREATE TEMPORARY TABLE test_fetch_bigint (id INT, x BIGINT)")
+    dbExecute(
+      con,
+      paste0(
+        "INSERT INTO test_fetch_bigint VALUES ",
+        paste0("(", seq_along(values), ", ", values, ")", collapse = ", "),
+        ", (8, NULL)"
+      )
+    )
+    x <- dbGetQuery(con, "SELECT x FROM test_fetch_bigint ORDER BY id")$x
+    dbDisconnect(con)
+
+    expect_identical(x, expected[[bigint]], label = bigint)
+    expect_identical(
+      altrep_class_(x),
+      switch(bigint,
+        integer64 = "",
+        integer = "mariadb_altint",
+        numeric = "mariadb_altreal",
+        character = "mariadb_altstring"
+      ),
+      label = bigint
+    )
+  }
+})
+
+test_that("bigint = applies to BIGINT UNSIGNED", {
+  dbDisconnect(mariadbDefault())
+
+  values <- c("2147483647", "2147483648", "9007199254740993", "18446744073709551615")
+  expected <- list(
+    integer = c(2147483647L, NA, NA, NA, NA),
+    numeric = c(as.numeric(values), NA),
+    character = c(values, NA)
+  )
+
+  for (bigint in names(expected)) {
+    con <- mariadb_default(bigint = bigint)
+    dbExecute(con, "CREATE TEMPORARY TABLE test_fetch_bigint_unsigned (id INT, x BIGINT UNSIGNED)")
+    dbExecute(
+      con,
+      paste0(
+        "INSERT INTO test_fetch_bigint_unsigned VALUES ",
+        paste0("(", seq_along(values), ", ", values, ")", collapse = ", "),
+        ", (5, NULL)"
+      )
+    )
+    x <- dbGetQuery(con, "SELECT x FROM test_fetch_bigint_unsigned ORDER BY id")$x
+    dbDisconnect(con)
+
+    expect_identical(x, expected[[bigint]], label = bigint)
+  }
+})
+
+test_that("dbColumnInfo() and empty fetches follow bigint =", {
+  dbDisconnect(mariadbDefault())
+
+  types <- list(
+    integer64 = c("integer64", "mariadb_uint64"),
+    integer = c("integer", "integer"),
+    numeric = c("double", "double"),
+    character = c("string", "string")
+  )
+  # Empty results have no S3 classes, as before
+  empty <- list(
+    integer64 = c("double", "double"),
+    integer = c("integer", "integer"),
+    numeric = c("double", "double"),
+    character = c("character", "character")
+  )
+
+  for (bigint in names(types)) {
+    con <- mariadb_default(bigint = bigint)
+    dbExecute(con, "CREATE TEMPORARY TABLE test_fetch_column_info (b BIGINT, u BIGINT UNSIGNED, i INT UNSIGNED)")
+    rs <- dbSendQuery(con, "SELECT b, u, i FROM test_fetch_column_info")
+    info <- dbColumnInfo(rs)
+    out <- dbFetch(rs, n = 0)
+    dbClearResult(rs)
+    dbDisconnect(con)
+
+    expect_identical(info$type, c(types[[bigint]], "double"), label = bigint)
+    expect_identical(
+      unname(vapply(out, typeof, character(1))),
+      c(empty[[bigint]], "double"),
+      label = bigint
+    )
+  }
+})
+
+test_that("chunked fetch of unsigned and 64-bit columns", {
+  con <- mariadbDefault()
+  withr::defer(dbDisconnect(con))
+
+  dbExecute(
+    con,
+    "CREATE TEMPORARY TABLE test_fetch_integer_chunks (id INT, i INT UNSIGNED, b BIGINT, u BIGINT UNSIGNED)"
+  )
+  dbExecute(
+    con,
+    paste(
+      "INSERT INTO test_fetch_integer_chunks VALUES",
+      "(1, 4294967295, 9223372036854775807, 18446744073709551615),",
+      "(2, NULL, NULL, NULL),",
+      "(3, 2147483648, -9223372036854775807, 9223372036854775808),",
+      "(4, 0, 0, 0),",
+      "(5, 1, -1, 9007199254740993)"
+    )
+  )
+
+  rs <- dbSendQuery(con, "SELECT i, b, u FROM test_fetch_integer_chunks ORDER BY id")
+  withr::defer(dbClearResult(rs))
+
+  chunks <- list()
+  while (!dbHasCompleted(rs)) {
+    chunks[[length(chunks) + 1]] <- dbFetch(rs, n = 2)
+  }
+
+  expect_identical(vapply(chunks, nrow, integer(1)), c(2L, 2L, 1L))
+  expect_identical(
+    unlist(lapply(chunks, function(x) x$i)),
+    c(4294967295, NA, 2147483648, 0, 1)
+  )
+  expect_identical(
+    do.call(c, lapply(chunks, function(x) x$b)),
+    bit64::as.integer64(c("9223372036854775807", NA, "-9223372036854775807", "0", "-1"))
+  )
+  expect_identical(
+    unlist(lapply(chunks, function(x) as.character(x$u))),
+    c("18446744073709551615", NA, "9223372036854775808", "0", "9007199254740993")
+  )
+})

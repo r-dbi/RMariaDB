@@ -46,9 +46,9 @@ public:
 
   virtual void bind(const cpp11::list& params);
 
-  virtual cpp11::list get_column_info();
+  virtual cpp11::list get_column_info(MariaBigint bigint);
 
-  virtual cpp11::list fetch(int n_max = -1);
+  virtual cpp11::list fetch(int n_max, MariaBigint bigint);
 
   // Fetches up to n_max rows (all for n_max < 0) without creating R objects.
   MariaChunkPtr fetch_chunk(int n_max = -1);

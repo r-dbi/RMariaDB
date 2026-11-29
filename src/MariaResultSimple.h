@@ -25,9 +25,9 @@ public:
 
   virtual void bind(const cpp11::list& params);
 
-  virtual cpp11::list get_column_info();
+  virtual cpp11::list get_column_info(MariaBigint bigint);
 
-  virtual cpp11::list fetch(int n_max = -1);
+  virtual cpp11::list fetch(int n_max, MariaBigint bigint);
 
   virtual int n_rows_affected();
   virtual int n_rows_fetched();

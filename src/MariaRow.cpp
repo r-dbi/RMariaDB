@@ -12,11 +12,14 @@ MariaRow::~MariaRow() {}
 
 void MariaRow::setup(
   MYSQL_STMT* pStatement,
-  const std::vector<MariaFieldType>& types
+  const std::vector<MariaColumnInfo>& info
 ) {
   pStatement_ = pStatement;
-  types_ = types;
-  n_ = static_cast<int>(types_.size());
+  n_ = static_cast<int>(info.size());
+  types_.resize(n_);
+  for (int j = 0; j < n_; ++j) {
+    types_[j] = info[j].type;
+  }
 
   bindings_.resize(n_);
   buffers_.resize(n_);
@@ -31,7 +34,12 @@ void MariaRow::setup(
       bindings_[j].buffer_type = MYSQL_TYPE_LONG;
       buffers_[j].resize(4);
       break;
+    case MY_UINT32:
+      bindings_[j].buffer_type = MYSQL_TYPE_LONG;
+      buffers_[j].resize(4);
+      break;
     case MY_INT64:
+    case MY_UINT64:
       bindings_[j].buffer_type = MYSQL_TYPE_LONGLONG;
       buffers_[j].resize(8);
       break;
@@ -79,7 +87,9 @@ void MariaRow::setup(
     }
     bindings_[j].length = &lengths_[j];
     bindings_[j].is_null = &nulls_[j];
-    bindings_[j].is_unsigned = true;
+    // The client library converts integers by the signedness of the column,
+    // the flag of the binding is used for its overflow checks.
+    bindings_[j].is_unsigned = (info[j].flags & UNSIGNED_FLAG) != 0;
     bindings_[j].error = &errors_[j];
   }
 

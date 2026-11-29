@@ -1,5 +1,7 @@
 #include "pch.h"
 
+#include <climits>
+#include <cstdio>
 #include <cstring>
 
 #include "MariaChunk.h"
@@ -9,9 +11,11 @@
 size_t maria_type_width(MariaFieldType type) {
   switch (type) {
   case MY_INT32:
+  case MY_UINT32:
   case MY_LGL:
     return 4;
   case MY_INT64:
+  case MY_UINT64:
   case MY_DBL:
     return 8;
   case MY_DATE:
@@ -102,13 +106,80 @@ size_t MariaChunk::var_cell_length(int j, size_t i) const {
 
 // Conversion ------------------------------------------------------------------
 
+int64_t MariaChunk::value_int64(int j, size_t i) const {
+  int64_t value;
+  memcpy(&value, fixed_cell(j, i), sizeof(value));
+  return value;
+}
+
+uint64_t MariaChunk::value_uint64(int j, size_t i) const {
+  uint64_t value;
+  memcpy(&value, fixed_cell(j, i), sizeof(value));
+  return value;
+}
+
+// Values that do not fit into an R integer become NA without a warning,
+// as specified by DBI for bigint = "integer".
 int MariaChunk::value_int(int j, size_t i) const {
   if (is_null(j, i)) {
     return NA_INTEGER;
   }
-  int value;
-  memcpy(&value, fixed_cell(j, i), sizeof(value));
-  return value;
+  switch (columns_[j].info.type) {
+  case MY_INT64:
+    {
+      const int64_t value = value_int64(j, i);
+      if (value > INT_MAX || value <= INT_MIN) {
+        return NA_INTEGER;
+      }
+      return static_cast<int>(value);
+    }
+  case MY_UINT64:
+    {
+      const uint64_t value = value_uint64(j, i);
+      if (value > static_cast<uint64_t>(INT_MAX)) {
+        return NA_INTEGER;
+      }
+      return static_cast<int>(value);
+    }
+  default:
+    {
+      int value;
+      memcpy(&value, fixed_cell(j, i), sizeof(value));
+      return value;
+    }
+  }
+}
+
+double MariaChunk::value_integer64(int j, size_t i) const {
+  // integer64 keeps the bits of the int64_t in the double
+  const int64_t value = is_null(j, i) ? NA_INTEGER64 : value_int64(j, i);
+  double out;
+  memcpy(&out, &value, sizeof(out));
+  return out;
+}
+
+// Exact decimal text of a 64-bit integer cell, empty for NULL
+std::string MariaChunk::value_decimal(int j, size_t i) const {
+  if (is_null(j, i)) {
+    return std::string();
+  }
+  char buf[24];
+  if (columns_[j].info.type == MY_UINT64) {
+    snprintf(
+      buf,
+      sizeof(buf),
+      "%llu",
+      static_cast<unsigned long long>(value_uint64(j, i))
+    );
+  } else {
+    snprintf(
+      buf,
+      sizeof(buf),
+      "%lld",
+      static_cast<long long>(value_int64(j, i))
+    );
+  }
+  return std::string(buf);
 }
 
 int MariaChunk::value_bool(int j, size_t i) const {
@@ -136,26 +207,29 @@ double MariaChunk::value_real(int j, size_t i) const {
   const MariaFieldType type = columns_[j].info.type;
 
   if (is_null(j, i)) {
-    if (type == MY_INT64) {
-      const int64_t na = NA_INTEGER64;
-      double value;
-      memcpy(&value, &na, sizeof(value));
-      return value;
-    }
     return NA_REAL;
   }
 
   const unsigned char* cell = fixed_cell(j, i);
 
   switch (type) {
-  case MY_INT64:
   case MY_DBL:
     {
-      // integer64 keeps the bits of the int64_t in the double
       double value;
       memcpy(&value, cell, sizeof(value));
       return value;
     }
+  // Exact for INT UNSIGNED, rounded to the nearest double for 64-bit integers
+  case MY_UINT32:
+    {
+      uint32_t value;
+      memcpy(&value, cell, sizeof(value));
+      return static_cast<double>(value);
+    }
+  case MY_INT64:
+    return static_cast<double>(value_int64(j, i));
+  case MY_UINT64:
+    return static_cast<double>(value_uint64(j, i));
   case MY_DATE:
     {
       MYSQL_TIME t;

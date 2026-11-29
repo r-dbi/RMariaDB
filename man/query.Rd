@@ -73,6 +73,9 @@ For data manipulation queries (i.e. queries that do not return data, such as \co
 \details{
 Fetched atomic columns are ALTREP vectors backed by the fetched data,
 which is converted to R values on access.
+Only integer64 columns, for \code{bigint = "integer64"}, are converted right away.
+\verb{INT UNSIGNED} columns are returned as double,
+and \verb{BIGINT UNSIGNED} columns are subject to \code{bigint}, see \link{mariadb_uint64}.
 \code{\link[=saveRDS]{saveRDS()}} and \code{\link[=serialize]{serialize()}} store them as plain vectors.
 As with other packages that use ALTREP,
 columns that are still alive when RMariaDB's shared library is unloaded,

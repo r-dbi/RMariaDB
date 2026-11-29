@@ -121,12 +121,12 @@ void MariaResultPrep::bind(const cpp11::list& params) {
   bound_ = true;
 }
 
-cpp11::list MariaResultPrep::get_column_info() {
+cpp11::list MariaResultPrep::get_column_info(MariaBigint bigint) {
   using namespace cpp11::literals;
   cpp11::writable::strings names(nCols_), types(nCols_);
   for (int i = 0; i < nCols_; i++) {
     names[i] = names_[i];
-    types[i] = type_name(types_[i]);
+    types[i] = type_name(types_[i], bigint);
   }
 
   return cpp11::writable::list({ "name"_nm = names, "type"_nm = types });
@@ -171,7 +171,7 @@ bool MariaResultPrep::fetch_row() {
   return false;
 }
 
-cpp11::list MariaResultPrep::fetch(int n_max) {
+cpp11::list MariaResultPrep::fetch(int n_max, MariaBigint bigint) {
   if (!bound_) {
     cpp11::stop("Query needs to be bound before fetching");
   }
@@ -182,16 +182,16 @@ cpp11::list MariaResultPrep::fetch(int n_max) {
         "avoid dbFetch()"
       );
     }
-    return df_create(types_, names_, 0);
+    return df_create(types_, names_, 0, bigint);
   }
   if (n_max == 0) {
     // Plain vectors without S3 classes, as before the chunk store
-    return df_create(types_, names_, 0);
+    return df_create(types_, names_, 0, bigint);
   }
 
   // The data frame holds the only references to the chunk,
   // so it is released when the last column is.
-  return df_from_chunk(fetch_chunk(n_max));
+  return df_from_chunk(fetch_chunk(n_max), bigint);
 }
 
 MariaChunkPtr MariaResultPrep::fetch_chunk(int n_max) {
@@ -284,8 +284,13 @@ void MariaResultPrep::cache_metadata() {
 
     bool binary = fields[i].charsetnr == 63;
     bool length1 = fields[i].length == 1;
-    MariaFieldType type =
-      variable_type_from_field_type(fields[i].type, binary, length1);
+    bool is_unsigned = (fields[i].flags & UNSIGNED_FLAG) != 0;
+    MariaFieldType type = variable_type_from_field_type(
+      fields[i].type,
+      binary,
+      length1,
+      is_unsigned
+    );
     types_.push_back(type);
 
     MariaColumnInfo info;
@@ -366,7 +371,7 @@ void MariaResultPrep::update_metadata(bool first_set) {
   if (std::find(unknown_types_.begin(), unknown_types_.end(), true) ==
       unknown_types_.end()) {
     if (fresh) {
-      bindingOutput_.setup(pStatement_, types_);
+      bindingOutput_.setup(pStatement_, info_);
     }
     return;
   }
@@ -374,7 +379,7 @@ void MariaResultPrep::update_metadata(bool first_set) {
   MYSQL_RES* spec = mysql_stmt_result_metadata(pStatement_);
   if (spec == NULL) {
     if (fresh) {
-      bindingOutput_.setup(pStatement_, types_);
+      bindingOutput_.setup(pStatement_, info_);
     }
     return;
   }
@@ -401,17 +406,26 @@ void MariaResultPrep::update_metadata(bool first_set) {
     }
     if (is_null_column(fields[i])) {
       if (first_set) {
-        types[i] =
-          null_string_param
-            ? MY_STR
-            : variable_type_from_field_type(MYSQL_TYPE_NULL, false, false);
+        types[i] = null_string_param ? MY_STR
+                                     : variable_type_from_field_type(
+                                         MYSQL_TYPE_NULL,
+                                         false,
+                                         false,
+                                         false
+                                       );
       }
       continue;
     }
 
     bool binary = fields[i].charsetnr == 63;
     bool length1 = fields[i].length == 1;
-    types[i] = variable_type_from_field_type(fields[i].type, binary, length1);
+    bool is_unsigned = (fields[i].flags & UNSIGNED_FLAG) != 0;
+    types[i] = variable_type_from_field_type(
+      fields[i].type,
+      binary,
+      length1,
+      is_unsigned
+    );
     if (!first_set && types[i] != types_[i] && mismatch < 0) {
       mismatch = i;
     }
@@ -448,6 +462,6 @@ void MariaResultPrep::update_metadata(bool first_set) {
 
   if (fresh || types != types_) {
     types_ = types;
-    bindingOutput_.setup(pStatement_, types_);
+    bindingOutput_.setup(pStatement_, info_);
   }
 }

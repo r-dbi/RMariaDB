@@ -1,7 +1,11 @@
 #include "pch.h"
 #include "MariaTypes.h"
 
-void df_s3(const cpp11::list& df, const std::vector<MariaFieldType>& types) {
+void df_s3(
+  const cpp11::list& df,
+  const std::vector<MariaFieldType>& types,
+  MariaBigint bigint
+) {
   R_xlen_t p = df.size();
 
   for (R_xlen_t j = 0; j < p; ++j) {
@@ -19,8 +23,15 @@ void df_s3(const cpp11::list& df, const std::vector<MariaFieldType>& types) {
       col.attr("units") = "secs";
       break;
     case MY_INT64:
-      col.attr("class") =
-        cpp11::strings(cpp11::as_sexp(cpp11::r_string("integer64")));
+      if (bigint == BIGINT_INTEGER64) {
+        col.attr("class") =
+          cpp11::strings(cpp11::as_sexp(cpp11::r_string("integer64")));
+      }
+      break;
+    case MY_UINT64:
+      if (bigint == BIGINT_INTEGER64) {
+        col.attr("class") = cpp11::strings({ "mariadb_uint64", "numeric" });
+      }
       break;
     default:
       break;
@@ -54,13 +65,14 @@ cpp11::writable::list df_create_empty(
 cpp11::list df_create(
   const std::vector<MariaFieldType>& types,
   const std::vector<std::string>& names,
-  int n
+  int n,
+  MariaBigint bigint
 ) {
   cpp11::writable::list out = df_create_empty(names, n);
 
   R_xlen_t p = types.size();
   for (R_xlen_t j = 0; j < p; ++j) {
-    out[j] = Rf_allocVector(type_sexp(types[j]), n);
+    out[j] = Rf_allocVector(type_sexp(types[j], bigint), n);
   }
   return out;
 }

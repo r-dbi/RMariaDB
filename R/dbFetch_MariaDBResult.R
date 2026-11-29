@@ -9,6 +9,9 @@
 #'
 #' Fetched atomic columns are ALTREP vectors backed by the fetched data,
 #' which is converted to R values on access.
+#' Only integer64 columns, for `bigint = "integer64"`, are converted right away.
+#' `INT UNSIGNED` columns are returned as double,
+#' and `BIGINT UNSIGNED` columns are subject to `bigint`, see [mariadb_uint64].
 #' [saveRDS()] and [serialize()] store them as plain vectors.
 #' As with other packages that use ALTREP,
 #' columns that are still alive when RMariaDB's shared library is unloaded,
@@ -51,8 +54,7 @@ dbFetch_MariaDBResult <- function(res, n = -1, ..., row.names = FALSE) {
   if (n < -1) stopc("n must be nonnegative or -1")
   if (is.infinite(n)) n <- -1
   if (trunc(n) != n) stopc("n must be a whole number")
-  ret <- result_fetch(res@ptr, n = n)
-  ret <- convert_bigint(ret, res@bigint)
+  ret <- result_fetch(res@ptr, n = n, bigint = res@bigint)
   ret <- fix_timezone(ret, res@conn)
   ret <- fix_blob(ret)
   ret <- sqlColumnToRownames(ret, row.names)

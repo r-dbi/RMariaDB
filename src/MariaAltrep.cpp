@@ -2,98 +2,152 @@
 
 #include <R_ext/Altrep.h>
 
+#include <algorithm>
+#include <climits>
+#include <cstdint>
 #include <cstring>
 
 #include "MariaAltrep.h"
 #include "MariaUtils.h"
+#include "integer64.h"
 
-// Eager conversion ------------------------------------------------------------
+// Conversion ------------------------------------------------------------------
+//
+// A column reads rows of the chunk,
+// either all in order or those listed in an index (for subsets).
+// A negative row stands for an element that is NA.
 
-// The CHARSXP for cell (j, i) of the chunk.
+// The CHARSXP for cell (j, row) of the chunk.
 // The chunk is not R memory, so its buffers do not move during allocation.
-static SEXP chunk_string(const MariaChunk* chunk, int j, R_xlen_t i) {
-  if (chunk->is_null(j, i)) {
+static SEXP chunk_string(const MariaChunk* chunk, int j, R_xlen_t row) {
+  if (row < 0 || chunk->is_null(j, row)) {
     return NA_STRING;
   }
-  const int len = static_cast<int>(chunk->var_cell_length(j, i));
+  switch (chunk->type(j)) {
+  case MY_INT64:
+  case MY_UINT64:
+    return Rf_mkCharCE(chunk->value_decimal(j, row).c_str(), CE_UTF8);
+  default:
+    break;
+  }
+  const int len = static_cast<int>(chunk->var_cell_length(j, row));
   if (len == 0) {
     return R_BlankString;
   }
-  const char* val = reinterpret_cast<const char*>(chunk->var_cell(j, i));
+  const char* val = reinterpret_cast<const char*>(chunk->var_cell(j, row));
   return Rf_mkCharLenCE(val, len, CE_UTF8);
 }
+
+static int chunk_int(const MariaChunk* chunk, int j, R_xlen_t row) {
+  return row < 0 ? NA_INTEGER : chunk->value_int(j, row);
+}
+
+static int chunk_bool(const MariaChunk* chunk, int j, R_xlen_t row) {
+  return row < 0 ? NA_LOGICAL : chunk->value_bool(j, row);
+}
+
+static double chunk_real(const MariaChunk* chunk, int j, R_xlen_t row) {
+  return row < 0 ? NA_REAL : chunk->value_real(j, row);
+}
+
+// The rows of the chunk that a column reads
+struct ColumnRows {
+  const R_xlen_t* index;  // NULL for rows 0, ..., n - 1
+  R_xlen_t n;
+
+  R_xlen_t operator[](R_xlen_t i) const {
+    return index == NULL ? i : index[i];
+  }
+};
 
 // Fills the elements of the character vector `out`
 // that are still R_BlankString with the values of column j.
 // Recomputing a value that is empty in the chunk is cheap and harmless.
-static void chunk_strings_fill(const MariaChunk* chunk, int j, SEXP out) {
-  const R_xlen_t n = XLENGTH(out);
-  for (R_xlen_t i = 0; i < n; ++i) {
+static void chunk_strings_fill(
+  const MariaChunk* chunk,
+  int j,
+  ColumnRows rows,
+  SEXP out
+) {
+  for (R_xlen_t i = 0; i < rows.n; ++i) {
     if (STRING_ELT(out, i) == R_BlankString) {
-      SET_STRING_ELT(out, i, chunk_string(chunk, j, i));
+      SET_STRING_ELT(out, i, chunk_string(chunk, j, rows[i]));
     }
   }
 }
 
-// Converts column j of the chunk to a plain R vector.
+// Converts column j of the chunk to a plain R vector of type `type`,
+// or to integer64 for a signed 64-bit integer column if `integer64` is set.
 // Called from ALTREP methods, so it must not throw C++ exceptions.
-static SEXP chunk_column_materialize(const MariaChunk* chunk, int j) {
-  const R_xlen_t n = static_cast<R_xlen_t>(chunk->n_rows());
+static SEXP chunk_column_materialize(
+  const MariaChunk* chunk,
+  int j,
+  ColumnRows rows,
+  SEXPTYPE type,
+  bool integer64
+) {
+  const R_xlen_t n = rows.n;
   SEXP out = R_NilValue;
 
-  switch (chunk->type(j)) {
-  case MY_INT32:
+  if (chunk->type(j) == MY_RAW) {
+    out = PROTECT(Rf_allocVector(VECSXP, n));
+    for (R_xlen_t i = 0; i < n; ++i) {
+      const R_xlen_t row = rows[i];
+      if (row < 0 || chunk->is_null(j, row)) {
+        continue;
+      }
+      const size_t len = chunk->var_cell_length(j, row);
+      SEXP bytes = Rf_allocVector(RAWSXP, static_cast<R_xlen_t>(len));
+      SET_VECTOR_ELT(out, i, bytes);
+      if (len > 0) {
+        memcpy(RAW(bytes), chunk->var_cell(j, row), len);
+      }
+    }
+    UNPROTECT(1);
+    return out;
+  }
+
+  switch (type) {
+  case INTSXP:
     {
       out = PROTECT(Rf_allocVector(INTSXP, n));
       int* p = INTEGER(out);
       for (R_xlen_t i = 0; i < n; ++i) {
-        p[i] = chunk->value_int(j, i);
+        p[i] = chunk_int(chunk, j, rows[i]);
       }
       break;
     }
-  case MY_LGL:
+  case LGLSXP:
     {
       out = PROTECT(Rf_allocVector(LGLSXP, n));
       int* p = LOGICAL(out);
       for (R_xlen_t i = 0; i < n; ++i) {
-        p[i] = chunk->value_bool(j, i);
+        p[i] = chunk_bool(chunk, j, rows[i]);
       }
       break;
     }
-  case MY_INT64:
-  case MY_DBL:
-  case MY_DATE:
-  case MY_DATE_TIME:
-  case MY_TIME:
+  case REALSXP:
     {
       out = PROTECT(Rf_allocVector(REALSXP, n));
       double* p = REAL(out);
       for (R_xlen_t i = 0; i < n; ++i) {
-        p[i] = chunk->value_real(j, i);
+        const R_xlen_t row = rows[i];
+        if (integer64 && row < 0) {
+          const int64_t na = NA_INTEGER64;
+          memcpy(&p[i], &na, sizeof(na));
+        } else if (integer64) {
+          p[i] = chunk->value_integer64(j, row);
+        } else {
+          p[i] = chunk_real(chunk, j, row);
+        }
       }
       break;
     }
-  case MY_STR:
+  case STRSXP:
     {
       // Rf_allocVector() initializes all elements to R_BlankString
       out = PROTECT(Rf_allocVector(STRSXP, n));
-      chunk_strings_fill(chunk, j, out);
-      break;
-    }
-  case MY_RAW:
-    {
-      out = PROTECT(Rf_allocVector(VECSXP, n));
-      for (R_xlen_t i = 0; i < n; ++i) {
-        if (chunk->is_null(j, i)) {
-          continue;
-        }
-        const size_t len = chunk->var_cell_length(j, i);
-        SEXP bytes = Rf_allocVector(RAWSXP, static_cast<R_xlen_t>(len));
-        SET_VECTOR_ELT(out, i, bytes);
-        if (len > 0) {
-          memcpy(RAW(bytes), chunk->var_cell(j, i), len);
-        }
-      }
+      chunk_strings_fill(chunk, j, rows, out);
       break;
     }
   default:
@@ -115,6 +169,13 @@ static SEXP chunk_column_materialize(const MariaChunk* chunk, int j) {
 // From then on, all methods read and write data2.
 // The chunk itself is never written to.
 //
+// Columns of a class whose methods read exact values from the storage
+// (mariadb_uint64) keep the reference after materializing,
+// until a writable data pointer is requested,
+// because a write would make the stored values stale.
+// Subsets and duplicates of such columns read the same chunk,
+// through an index of rows.
+//
 // Before that, data2 is R_NilValue,
 // or for character vectors a cache of the elements returned by Elt(),
 // because R expects STRING_ELT() to return a CHARSXP
@@ -124,9 +185,26 @@ static SEXP chunk_column_materialize(const MariaChunk* chunk, int j) {
 namespace {
 
 struct ColumnRef {
-  MariaChunkPtr chunk;  // empty once materialized
+  MariaChunkPtr chunk;  // empty once detached from the storage
   int j;
   R_xlen_t n;
+  bool materialized;
+  bool keep_storage;
+  // The chunk row of each element, -1 for NA; empty for rows 0, ..., n - 1
+  std::vector<R_xlen_t> index;
+
+  ColumnRef() : j(0), n(0), materialized(false), keep_storage(false) {}
+
+  ColumnRows rows() const {
+    ColumnRows out;
+    out.index = index.empty() ? NULL : index.data();
+    out.n = n;
+    return out;
+  }
+
+  R_xlen_t row(R_xlen_t i) const {
+    return index.empty() ? i : index[i];
+  }
 };
 
 R_altrep_class_t altint_class;
@@ -146,30 +224,92 @@ static ColumnRef* column_ref(SEXP x) {
   return static_cast<ColumnRef*>(R_ExternalPtrAddr(R_altrep_data1(x)));
 }
 
+static const R_altrep_class_t* altrep_class_for(SEXPTYPE type) {
+  switch (type) {
+  case INTSXP:
+    return &altint_class;
+  case LGLSXP:
+    return &altlgl_class;
+  case REALSXP:
+    return &altreal_class;
+  case STRSXP:
+    return &altstring_class;
+  default:
+    // ALTLIST needs R >= 4.3
+    return NULL;
+  }
+}
+
+// A new column of type `type` that reads column j of the chunk.
+// Its index has `n_index` rows, to be filled in by the caller.
+// Uses only the R API, so it can be called from ALTREP methods;
+// C++ code calls it through cpp11::safe.
+static SEXP new_column(
+  SEXPTYPE type,
+  const MariaChunkPtr* chunk,
+  int j,
+  R_xlen_t n,
+  bool keep_storage,
+  R_xlen_t n_index
+) {
+  SEXP ptr = PROTECT(R_MakeExternalPtr(NULL, R_NilValue, R_NilValue));
+  R_RegisterCFinalizerEx(ptr, column_ref_finalize, TRUE);
+
+  ColumnRef* ref = NULL;
+  try {
+    ref = new ColumnRef;
+    R_SetExternalPtrAddr(ptr, ref);
+    ref->index.resize(n_index);
+  } catch (...) {
+    ref = NULL;
+  }
+  if (ref == NULL || static_cast<R_xlen_t>(ref->index.size()) != n_index) {
+    Rf_error("Cannot allocate the column");
+  }
+  ref->chunk = *chunk;
+  ref->j = j;
+  ref->n = n;
+  ref->keep_storage = keep_storage;
+
+  SEXP out = R_new_altrep(*altrep_class_for(type), ptr, R_NilValue);
+  UNPROTECT(1);
+  return out;
+}
+
 static bool is_materialized(SEXP x) {
-  return !column_ref(x)->chunk;
+  return column_ref(x)->materialized;
 }
 
 static SEXP materialized_or_null(SEXP x) {
   return is_materialized(x) ? R_altrep_data2(x) : NULL;
 }
 
-static SEXP materialize(SEXP x) {
+static SEXP materialize(SEXP x, bool writeable) {
   ColumnRef* ref = column_ref(x);
-  if (!ref->chunk) {
-    return R_altrep_data2(x);
+  SEXP data2 = R_altrep_data2(x);
+
+  if (!ref->materialized) {
+    if (data2 != R_NilValue) {
+      // The cache of a character vector, complete it
+      chunk_strings_fill(ref->chunk.get(), ref->j, ref->rows(), data2);
+    } else {
+      data2 = PROTECT(chunk_column_materialize(
+        ref->chunk.get(),
+        ref->j,
+        ref->rows(),
+        TYPEOF(x),
+        false
+      ));
+      R_set_altrep_data2(x, data2);
+      UNPROTECT(1);
+    }
+    ref->materialized = true;
   }
 
-  SEXP data2 = R_altrep_data2(x);
-  if (data2 != R_NilValue) {
-    // The cache of a character vector, complete it
-    chunk_strings_fill(ref->chunk.get(), ref->j, data2);
-  } else {
-    data2 = PROTECT(chunk_column_materialize(ref->chunk.get(), ref->j));
-    R_set_altrep_data2(x, data2);
-    UNPROTECT(1);
+  if (ref->chunk && (writeable || !ref->keep_storage)) {
+    ref->chunk.reset();
+    std::vector<R_xlen_t>().swap(ref->index);
   }
-  ref->chunk.reset();
   return data2;
 }
 
@@ -204,10 +344,11 @@ static Rboolean column_inspect(
   SEXP data2 = materialized_or_null(x);
   const ColumnRef* ref = column_ref(x);
   Rprintf(
-    "RMariaDB column %d of %.0f rows (%s)\n",
+    "RMariaDB column %d of %.0f rows (%s%s)\n",
     ref->j + 1,
     static_cast<double>(ref->n),
-    data2 == NULL ? "not materialized" : "materialized"
+    data2 == NULL ? "not materialized" : "materialized",
+    ref->chunk && data2 != NULL ? ", storage kept" : ""
   );
   if (data2 != NULL) {
     inspect_subtree(data2, pre, deep, pvec);
@@ -221,8 +362,8 @@ static SEXP column_serialized_state(SEXP /*x*/) {
   return NULL;
 }
 
-static void* column_dataptr(SEXP x, Rboolean /*writeable*/) {
-  return plain_dataptr(materialize(x));
+static void* column_dataptr(SEXP x, Rboolean writeable) {
+  return plain_dataptr(materialize(x, writeable != FALSE));
 }
 
 static const void* column_dataptr_or_null(SEXP x) {
@@ -230,9 +371,62 @@ static const void* column_dataptr_or_null(SEXP x) {
   return data2 == NULL ? NULL : plain_dataptr(data2);
 }
 
-// Returning NULL makes R subset through Elt() or Get_region().
-static SEXP column_extract_subset(SEXP /*x*/, SEXP /*indx*/, SEXP /*call*/) {
-  return NULL;
+// Columns that keep their storage are subset and duplicated
+// into new columns that read the same chunk.
+// For all other columns, returning NULL makes R subset through Elt()
+// or Get_region(), and duplicate into a plain vector.
+static SEXP column_extract_subset(SEXP x, SEXP indx, SEXP /*call*/) {
+  const ColumnRef* ref = column_ref(x);
+  if (!ref->keep_storage || !ref->chunk) {
+    return NULL;
+  }
+  if (TYPEOF(indx) != INTSXP && TYPEOF(indx) != REALSXP) {
+    return NULL;
+  }
+
+  const R_xlen_t n = XLENGTH(indx);
+  SEXP out =
+    PROTECT(new_column(TYPEOF(x), &ref->chunk, ref->j, n, ref->keep_storage, n)
+    );
+  ColumnRef* out_ref = column_ref(out);
+  for (R_xlen_t k = 0; k < n; ++k) {
+    // One-based, NA and indexes beyond the end give NA
+    R_xlen_t i = -1;
+    if (TYPEOF(indx) == INTSXP) {
+      const int v = INTEGER_ELT(indx, k);
+      if (v != NA_INTEGER) {
+        i = static_cast<R_xlen_t>(v) - 1;
+      }
+    } else {
+      const double v = REAL_ELT(indx, k);
+      if (!ISNAN(v)) {
+        i = static_cast<R_xlen_t>(v) - 1;
+      }
+    }
+    out_ref->index[k] = i >= 0 && i < ref->n ? ref->row(i) : -1;
+  }
+  UNPROTECT(1);
+  return out;
+}
+
+static SEXP column_duplicate(SEXP x, Rboolean /*deep*/) {
+  const ColumnRef* ref = column_ref(x);
+  if (!ref->keep_storage || !ref->chunk) {
+    return NULL;
+  }
+  const R_xlen_t n_index = static_cast<R_xlen_t>(ref->index.size());
+  SEXP out = PROTECT(new_column(
+    TYPEOF(x),
+    &ref->chunk,
+    ref->j,
+    ref->n,
+    ref->keep_storage,
+    n_index
+  ));
+  ColumnRef* out_ref = column_ref(out);
+  std::copy(ref->index.begin(), ref->index.end(), out_ref->index.begin());
+  UNPROTECT(1);
+  return out;
 }
 
 // Element access, read from the chunk until materialized
@@ -251,7 +445,7 @@ static int altint_elt(SEXP x, R_xlen_t i) {
     return INTEGER(data2)[i];
   }
   const ColumnRef* ref = column_ref(x);
-  return ref->chunk->value_int(ref->j, i);
+  return chunk_int(ref->chunk.get(), ref->j, ref->row(i));
 }
 
 static R_xlen_t altint_get_region(SEXP x, R_xlen_t i, R_xlen_t n, int* buf) {
@@ -263,7 +457,7 @@ static R_xlen_t altint_get_region(SEXP x, R_xlen_t i, R_xlen_t n, int* buf) {
   }
   const ColumnRef* ref = column_ref(x);
   for (R_xlen_t k = 0; k < ncopy; ++k) {
-    buf[k] = ref->chunk->value_int(ref->j, i + k);
+    buf[k] = chunk_int(ref->chunk.get(), ref->j, ref->row(i + k));
   }
   return ncopy;
 }
@@ -274,7 +468,7 @@ static int altlgl_elt(SEXP x, R_xlen_t i) {
     return LOGICAL(data2)[i];
   }
   const ColumnRef* ref = column_ref(x);
-  return ref->chunk->value_bool(ref->j, i);
+  return chunk_bool(ref->chunk.get(), ref->j, ref->row(i));
 }
 
 static R_xlen_t altlgl_get_region(SEXP x, R_xlen_t i, R_xlen_t n, int* buf) {
@@ -286,7 +480,7 @@ static R_xlen_t altlgl_get_region(SEXP x, R_xlen_t i, R_xlen_t n, int* buf) {
   }
   const ColumnRef* ref = column_ref(x);
   for (R_xlen_t k = 0; k < ncopy; ++k) {
-    buf[k] = ref->chunk->value_bool(ref->j, i + k);
+    buf[k] = chunk_bool(ref->chunk.get(), ref->j, ref->row(i + k));
   }
   return ncopy;
 }
@@ -297,7 +491,7 @@ static double altreal_elt(SEXP x, R_xlen_t i) {
     return REAL(data2)[i];
   }
   const ColumnRef* ref = column_ref(x);
-  return ref->chunk->value_real(ref->j, i);
+  return chunk_real(ref->chunk.get(), ref->j, ref->row(i));
 }
 
 static R_xlen_t altreal_get_region(
@@ -314,7 +508,7 @@ static R_xlen_t altreal_get_region(
   }
   const ColumnRef* ref = column_ref(x);
   for (R_xlen_t k = 0; k < ncopy; ++k) {
-    buf[k] = ref->chunk->value_real(ref->j, i + k);
+    buf[k] = chunk_real(ref->chunk.get(), ref->j, ref->row(i + k));
   }
   return ncopy;
 }
@@ -338,7 +532,7 @@ static SEXP altstring_elt(SEXP x, R_xlen_t i) {
   }
 
   const ColumnRef* ref = column_ref(x);
-  elt = chunk_string(ref->chunk.get(), ref->j, i);
+  elt = chunk_string(ref->chunk.get(), ref->j, ref->row(i));
   if (elt != R_BlankString) {
     SET_STRING_ELT(cache, i, elt);
   }
@@ -346,13 +540,14 @@ static SEXP altstring_elt(SEXP x, R_xlen_t i) {
 }
 
 static void altstring_set_elt(SEXP x, R_xlen_t i, SEXP value) {
-  SET_STRING_ELT(materialize(x), i, value);
+  SET_STRING_ELT(materialize(x, true), i, value);
 }
 
 static void set_common_methods(R_altrep_class_t cls) {
   R_set_altrep_Length_method(cls, column_length);
   R_set_altrep_Inspect_method(cls, column_inspect);
   R_set_altrep_Serialized_state_method(cls, column_serialized_state);
+  R_set_altrep_Duplicate_method(cls, column_duplicate);
   R_set_altvec_Dataptr_method(cls, column_dataptr);
   R_set_altvec_Dataptr_or_null_method(cls, column_dataptr_or_null);
   R_set_altvec_Extract_subset_method(cls, column_extract_subset);
@@ -384,27 +579,6 @@ static void register_altrep_classes(DllInfo* dll) {
   R_set_altstring_Set_elt_method(altstring_class, altstring_set_elt);
 }
 
-static const R_altrep_class_t* altrep_class_for(MariaFieldType type) {
-  switch (type) {
-  case MY_INT32:
-    return &altint_class;
-  case MY_LGL:
-    return &altlgl_class;
-  case MY_INT64:
-  case MY_DBL:
-  case MY_DATE:
-  case MY_DATE_TIME:
-  case MY_TIME:
-    return &altreal_class;
-  case MY_STR:
-    return &altstring_class;
-  case MY_RAW:
-    // ALTLIST needs R >= 4.3
-    return NULL;
-  }
-  return NULL;
-}
-
 [[cpp11::init]]
 void init_altrep(DllInfo* dll) {
   register_altrep_classes(dll);
@@ -414,23 +588,43 @@ void init_altrep(DllInfo* dll) {
 
 // Called from C++ code, so every R API call that can fail goes through
 // cpp11::safe, which turns the R error into a C++ exception.
-static SEXP chunk_column(const MariaChunkPtr& chunk, int j) {
-  const R_altrep_class_t* cls = altrep_class_for(chunk->type(j));
-  if (cls != NULL) {
-    cpp11::sexp ptr =
-      cpp11::safe[R_MakeExternalPtr](nullptr, R_NilValue, R_NilValue);
-    cpp11::safe[R_RegisterCFinalizerEx](ptr, column_ref_finalize, TRUE);
-    ColumnRef* ref = new ColumnRef;
-    ref->chunk = chunk;
-    ref->j = j;
-    ref->n = static_cast<R_xlen_t>(chunk->n_rows());
-    R_SetExternalPtrAddr(ptr, ref);
-    return cpp11::safe[R_new_altrep](*cls, ptr, R_NilValue);
+//
+// Columns of signed 64-bit integers are built eagerly as integer64,
+// and with any other `bigint` they convert from the stored values on access.
+static SEXP chunk_column(
+  const MariaChunkPtr& chunk,
+  int j,
+  MariaBigint bigint
+) {
+  const MariaFieldType type = chunk->type(j);
+  const SEXPTYPE sexptype = type_sexp(type, bigint);
+  const R_xlen_t n = static_cast<R_xlen_t>(chunk->n_rows());
+
+  if (type == MY_RAW || type_is_integer64(type, bigint)) {
+    ColumnRows rows;
+    rows.index = NULL;
+    rows.n = n;
+    return cpp11::safe[chunk_column_materialize](
+      chunk.get(),
+      j,
+      rows,
+      sexptype,
+      type_is_integer64(type, bigint)
+    );
   }
-  return cpp11::safe[chunk_column_materialize](chunk.get(), j);
+
+  const bool keep_storage = type == MY_UINT64 && bigint == BIGINT_INTEGER64;
+  return cpp11::safe[new_column](
+    sexptype,
+    &chunk,
+    j,
+    n,
+    keep_storage,
+    static_cast<R_xlen_t>(0)
+  );
 }
 
-cpp11::list df_from_chunk(const MariaChunkPtr& chunk) {
+cpp11::list df_from_chunk(const MariaChunkPtr& chunk, MariaBigint bigint) {
   const int p = chunk->n_cols();
 
   std::vector<std::string> names;
@@ -443,12 +637,73 @@ cpp11::list df_from_chunk(const MariaChunkPtr& chunk) {
   cpp11::writable::list out =
     df_create_empty(names, static_cast<int>(chunk->n_rows()));
   for (int j = 0; j < p; ++j) {
-    out[j] = chunk_column(chunk, j);
+    out[j] = chunk_column(chunk, j, bigint);
   }
 
   cpp11::list df(static_cast<SEXP>(out));
-  df_s3(df, types);
+  df_s3(df, types, bigint);
   return df;
+}
+
+// Exact values of mariadb_uint64 ----------------------------------------------
+
+// The reference of a BIGINT UNSIGNED column that still reads its storage,
+// or NULL.
+static const ColumnRef* uint64_storage(SEXP x) {
+  if (!ALTREP(x) || !R_altrep_inherits(x, altreal_class)) {
+    return NULL;
+  }
+  const ColumnRef* ref = column_ref(x);
+  if (!ref->chunk || ref->chunk->type(ref->j) != MY_UINT64) {
+    return NULL;
+  }
+  return ref;
+}
+
+// Exact decimal text of a mariadb_uint64 column, NA for NULL,
+// or NULL if the column does not read its storage (anymore).
+[[cpp11::register]]
+SEXP uint64_to_character_(SEXP x) {
+  const ColumnRef* ref = uint64_storage(x);
+  if (ref == NULL) {
+    return R_NilValue;
+  }
+  cpp11::writable::strings out(static_cast<R_xlen_t>(ref->n));
+  for (R_xlen_t i = 0; i < ref->n; ++i) {
+    out[i] = cpp11::safe[chunk_string](ref->chunk.get(), ref->j, ref->row(i));
+  }
+  return out;
+}
+
+// The values of a mariadb_uint64 column as integer64,
+// NA for NULL and for values that do not fit, with the number of the latter,
+// or NULL if the column does not read its storage (anymore).
+[[cpp11::register]]
+SEXP uint64_to_integer64_(SEXP x) {
+  using namespace cpp11::literals;
+  const ColumnRef* ref = uint64_storage(x);
+  if (ref == NULL) {
+    return R_NilValue;
+  }
+  const MariaChunk* chunk = ref->chunk.get();
+  cpp11::writable::doubles out(static_cast<R_xlen_t>(ref->n));
+  double* p = REAL(out);
+  int n_overflow = 0;
+  for (R_xlen_t i = 0; i < ref->n; ++i) {
+    const R_xlen_t row = ref->row(i);
+    int64_t value = NA_INTEGER64;
+    if (row >= 0 && !chunk->is_null(ref->j, row)) {
+      const uint64_t u = chunk->value_uint64(ref->j, row);
+      if (u > static_cast<uint64_t>(INT64_MAX)) {
+        ++n_overflow;
+      } else {
+        value = static_cast<int64_t>(u);
+      }
+    }
+    memcpy(&p[i], &value, sizeof(value));
+  }
+  return cpp11::writable::list({ "value"_nm = out,
+                                 "n_overflow"_nm = n_overflow });
 }
 
 // Helpers for tests -----------------------------------------------------------
