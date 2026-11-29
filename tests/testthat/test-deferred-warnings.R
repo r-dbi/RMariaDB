@@ -52,9 +52,18 @@ test_that("a warning turned into an error leaves the result usable (#601)", {
 
   for (immediate in c(FALSE, TRUE)) {
     rs <- dbSendStatement(conn, "SET @a = 1", immediate = immediate)
+    # A leak warning from a connection that an earlier test left to the
+    # garbage collector may surface with this call (#653): keep it a warning.
     withr::with_options(
       list(warn = 2),
-      expect_error(dbFetch(rs), "Use dbExecute()", fixed = TRUE)
+      withCallingHandlers(
+        expect_error(dbFetch(rs), "Use dbExecute()", fixed = TRUE),
+        warning = function(w) {
+          if (grepl("garbage-collected without dbDisconnect()", conditionMessage(w), fixed = TRUE)) {
+            invokeRestart("muffleWarning")
+          }
+        }
+      )
     )
     expect_true(dbIsValid(rs))
     dbClearResult(rs)
