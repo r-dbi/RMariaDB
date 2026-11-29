@@ -87,24 +87,26 @@ void MariaResultPrep::execute() {
 
 void MariaResultPrep::bind(const cpp11::list& params) {
   rowsAffected_ = 0;
+  rowsFetched_ = 0;
 
   bindingInput_.setup(pStatement_);
   bindingInput_.init_binding(params);
 
-  // Execute the first parameter set right away:
-  // only then does the server report the actual types of the result columns,
-  // which fetch() and get_column_info() use (#604),
-  // and only then is it known for some statements
-  // whether they return a result.
-  complete_ = true;
-  if (bindingInput_.bind_next_row()) {
-    execute();
-    update_metadata(true);
-
-    if (!has_result()) {
-      while (bindingInput_.bind_next_row()) {
-        execute();
-      }
+  if (has_result()) {
+    // Execute the first row of parameters now,
+    // so that dbHasCompleted() is FALSE until the results are fetched.
+    // step() executes the remaining rows.
+    // Only after the execution does the server report
+    // the actual types of the result columns (#604).
+    if (bindingInput_.bind_next_row()) {
+      execute();
+      update_metadata(true);
+    } else {
+      complete_ = true;
+    }
+  } else {
+    while (bindingInput_.bind_next_row()) {
+      execute();
     }
   }
 
