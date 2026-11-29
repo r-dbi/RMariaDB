@@ -62,7 +62,14 @@ test_that("a query or dbDisconnect() from an interrupt handler stops dbFetch() c
     paste0(digits, " ", letters[1:4], collapse = ", ")
   )
 
-  for (action in c("send", "disconnect")) {
+  actions <- c("send", "disconnect")
+  # A MariaDB server on macOS can crash when a client closes a TCP connection
+  # while rows are still streaming (#651)
+  if (Sys.info()[["sysname"]] == "Darwin") {
+    actions <- "send"
+  }
+
+  for (action in actions) {
     # The interrupt must be handled inside the fetch loop. R can also handle it
     # before the fetch starts, then the fetch fails as for any closed result:
     # try again, and skip if the signal always misses
