@@ -70,12 +70,13 @@ numeric_to_finite <- function(value) {
 
 # The binding counts microseconds in a 64-bit integer,
 # so larger values cannot be represented (#613).
-# Infinite values become NULL, like non-finite numbers in numeric_to_finite(),
-# finite values beyond the range are an error.
+# Infinite values and finite values beyond the range are an error,
+# missing values become NULL.
 max_time_seconds <- 9.2e12
 
 time_to_finite <- function(value) {
   is_time <- vlapply(value, inherits, c("POSIXct", "POSIXlt", "difftime", "Date"))
+  n_infinite <- integer(length(value))
   n_out_of_range <- integer(length(value))
   for (i in which(is_time)) {
     x <- value[[i]]
@@ -89,28 +90,41 @@ time_to_finite <- function(value) {
     } else {
       as.numeric(x)
     }
+    n_infinite[[i]] <- sum(is.infinite(seconds))
     n_out_of_range[[i]] <- sum(is.finite(seconds) & abs(seconds) > max_time_seconds)
     x[!is.finite(x)] <- NA
     value[[i]] <- x
   }
-  if (any(n_out_of_range > 0)) {
-    bad <- which(n_out_of_range > 0)
-    labels <- names(value)[bad]
-    if (is.null(labels)) {
-      labels <- rep("", length(bad))
-    }
-    labels <- ifelse(
-      !is.na(labels) & nzchar(labels),
-      paste0("`", labels, "`"),
-      paste0("#", bad)
+  if (any(n_infinite > 0)) {
+    stopc(
+      "Can't represent ", sum(n_infinite), " infinite time value(s) in column(s) ",
+      column_labels(value, which(n_infinite > 0)),
+      ": use `NA` for missing values."
     )
+  }
+  if (any(n_out_of_range > 0)) {
     stopc(
       "Can't represent ", sum(n_out_of_range), " time value(s) in column(s) ",
-      paste(labels, collapse = ", "),
+      column_labels(value, which(n_out_of_range > 0)),
       ": the absolute value must not exceed ", format(max_time_seconds), " seconds."
     )
   }
   value
+}
+
+# Backticked names of the columns or parameters at positions `bad`,
+# or `#<position>` for those without a name.
+column_labels <- function(value, bad) {
+  labels <- names(value)[bad]
+  if (is.null(labels)) {
+    labels <- rep("", length(bad))
+  }
+  labels <- ifelse(
+    !is.na(labels) & nzchar(labels),
+    paste0("`", labels, "`"),
+    paste0("#", bad)
+  )
+  paste(labels, collapse = ", ")
 }
 
 date_to_double <- function(value) {
