@@ -1,4 +1,5 @@
 test_that("fetched atomic columns are lazy ALTREP vectors", {
+  skip_if(getRversion() < "3.6.0")
   con <- mariadbDefault()
   withr::defer(dbDisconnect(con))
 
@@ -65,6 +66,8 @@ test_that("fetched values are the same as before, including NULL", {
 })
 
 test_that("bigint = is applied to ALTREP columns", {
+  # mariadbDefault() skips if the test database is not available,
+  # mariadb_default() is needed for the bigint argument
   dbDisconnect(mariadbDefault())
   con <- mariadb_default(bigint = "integer")
   withr::defer(dbDisconnect(con))
@@ -184,6 +187,7 @@ test_that("saveRDS() and readRDS() roundtrip to plain vectors", {
 })
 
 test_that("columns survive dbClearResult(), dbDisconnect() and gc()", {
+  skip_if(getRversion() < "3.6.0")
   con <- mariadbDefault()
 
   rs <- dbSendQuery(
