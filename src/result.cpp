@@ -13,19 +13,17 @@ cpp11::external_pointer<DbResult> result_create(
   raise_pending_warnings();
   clear_deferred_warnings();
 
-  (*con)->check_connection();
-  if ((*con)->has_query()) {
+  connection_ptr(con)->check_connection();
+  if (connection_ptr(con)->has_query()) {
     // Before any C++ work: a calling handler may clear the previous result
     // or close the connection, both are checked again below.
     cpp11::warning("Cancelling previous query");
-    if (con.get() == NULL) {
-      cpp11::stop("Invalid connection");
-    }
-    (*con)->check_connection();
+    connection_ptr(con)->check_connection();
   }
 
+  const DbConnectionPtr& conn = connection_ptr(con);
   DbResult* res =
-    MariaResult::create_and_send_query(*con, sql, is_statement, immediate);
+    MariaResult::create_and_send_query(conn, sql, is_statement, immediate);
   cpp11::external_pointer<DbResult> out(res, true);
   try {
     raise_deferred_warnings();

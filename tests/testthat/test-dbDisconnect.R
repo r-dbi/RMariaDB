@@ -73,3 +73,24 @@ test_that("dbDisconnect() doesn't read the remaining rows of a result", {
   expect_false(dbIsValid(rs))
   expect_warning(dbClearResult(rs), "already closed")
 })
+
+test_that("methods of a closed connection fail cleanly (#637)", {
+  conn <- mariadbDefault()
+  dbDisconnect(conn)
+  expect_false(dbIsValid(conn))
+
+  msg <- "Invalid or closed connection"
+  expect_error(dbSendQuery(conn, "SELECT 1"), msg)
+  expect_error(dbSendStatement(conn, "SET @a = 1"), msg)
+  expect_error(dbGetQuery(conn, "SELECT 1"), msg)
+  expect_error(dbExecute(conn, "SET @a = 1"), msg)
+  expect_error(dbBegin(conn), msg)
+  expect_error(dbCommit(conn), msg)
+  expect_error(dbRollback(conn), msg)
+  expect_error(dbQuoteString(conn, "a"), msg)
+  expect_error(dbGetInfo(conn), msg)
+  expect_error(dbWriteTable(conn, "test637", data.frame(a = 1L)), msg)
+  expect_error(dbExistsTable(conn, "test637"), msg)
+
+  expect_warning(dbDisconnect(conn), "Already disconnected")
+})

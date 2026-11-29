@@ -99,7 +99,7 @@ test_that("dbDisconnect() from a handler for cancelling the previous query fails
         invokeRestart("muffleWarning")
       }
     ),
-    "Invalid connection"
+    "Invalid or closed connection"
   )
   expect_false(dbIsValid(conn))
 })

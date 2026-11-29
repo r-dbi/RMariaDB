@@ -99,17 +99,17 @@ cpp11::strings connection_quote_string(DbConnection* con, cpp11::strings xs) {
 void connection_begin_transaction(
   cpp11::external_pointer<DbConnectionPtr> con
 ) {
-  (*con)->begin_transaction();
+  connection_ptr(con)->begin_transaction();
 }
 
 [[cpp11::register]]
 void connection_commit(cpp11::external_pointer<DbConnectionPtr> con) {
-  (*con)->commit();
+  connection_ptr(con)->commit();
 }
 
 [[cpp11::register]]
 void connection_rollback(cpp11::external_pointer<DbConnectionPtr> con) {
-  (*con)->rollback();
+  connection_ptr(con)->rollback();
 }
 
 [[cpp11::register]]
