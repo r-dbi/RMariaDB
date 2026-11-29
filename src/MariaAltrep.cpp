@@ -1,18 +1,11 @@
 #include "pch.h"
 
-#include <Rversion.h>
+#include <R_ext/Altrep.h>
 
 #include <cstring>
 
 #include "MariaAltrep.h"
 #include "MariaUtils.h"
-
-// ALTLOGICAL and R_altrep_inherits() need R >= 3.6.0.
-// Older versions get plain vectors, built eagerly from the chunk.
-#if defined(R_VERSION) && R_VERSION >= R_Version(3, 6, 0)
-#define RMARIADB_HAS_ALTREP 1
-#include <R_ext/Altrep.h>
-#endif
 
 // Eager conversion ------------------------------------------------------------
 
@@ -110,8 +103,6 @@ static SEXP chunk_column_materialize(const MariaChunk* chunk, int j) {
   UNPROTECT(1);
   return out;
 }
-
-#ifdef RMARIADB_HAS_ALTREP
 
 // ALTREP classes --------------------------------------------------------------
 //
@@ -411,15 +402,9 @@ static const R_altrep_class_t* altrep_class_for(MariaFieldType type) {
   return NULL;
 }
 
-#endif  // RMARIADB_HAS_ALTREP
-
 [[cpp11::init]]
 void init_altrep(DllInfo* dll) {
-#ifdef RMARIADB_HAS_ALTREP
   register_altrep_classes(dll);
-#else
-  (void)dll;
-#endif
 }
 
 // Data frame ------------------------------------------------------------------
@@ -427,7 +412,6 @@ void init_altrep(DllInfo* dll) {
 // Called from C++ code, so every R API call that can fail goes through
 // cpp11::safe, which turns the R error into a C++ exception.
 static SEXP chunk_column(const MariaChunkPtr& chunk, int j) {
-#ifdef RMARIADB_HAS_ALTREP
   const R_altrep_class_t* cls = altrep_class_for(chunk->type(j));
   if (cls != NULL) {
     cpp11::sexp ptr =
@@ -440,7 +424,6 @@ static SEXP chunk_column(const MariaChunkPtr& chunk, int j) {
     R_SetExternalPtrAddr(ptr, ref);
     return cpp11::safe[R_new_altrep](*cls, ptr, R_NilValue);
   }
-#endif
   return cpp11::safe[chunk_column_materialize](chunk.get(), j);
 }
 
@@ -470,7 +453,6 @@ cpp11::list df_from_chunk(const MariaChunkPtr& chunk) {
 // The name of the RMariaDB ALTREP class of x, or "" for any other vector.
 [[cpp11::register]]
 std::string altrep_class_(SEXP x) {
-#ifdef RMARIADB_HAS_ALTREP
   if (R_altrep_inherits(x, altint_class)) {
     return "mariadb_altint";
   }
@@ -483,9 +465,6 @@ std::string altrep_class_(SEXP x) {
   if (R_altrep_inherits(x, altstring_class)) {
     return "mariadb_altstring";
   }
-#else
-  (void)x;
-#endif
   return "";
 }
 
@@ -495,11 +474,7 @@ bool altrep_is_materialized_(SEXP x) {
   if (altrep_class_(x).empty()) {
     return false;
   }
-#ifdef RMARIADB_HAS_ALTREP
   return is_materialized(x);
-#else
-  return false;
-#endif
 }
 
 // Forces materialization by requesting the data pointer, as any consumer of the
@@ -518,9 +493,5 @@ int altrep_chunk_use_count_(SEXP x) {
   if (altrep_class_(x).empty()) {
     return 0;
   }
-#ifdef RMARIADB_HAS_ALTREP
   return static_cast<int>(column_ref(x)->chunk.use_count());
-#else
-  return 0;
-#endif
 }

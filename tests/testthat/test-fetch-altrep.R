@@ -1,5 +1,4 @@
 test_that("fetched atomic columns are lazy ALTREP vectors", {
-  skip_if(getRversion() < "3.6.0")
   con <- mariadbDefault()
   withr::defer(dbDisconnect(con))
 
@@ -187,7 +186,6 @@ test_that("saveRDS() and readRDS() roundtrip to plain vectors", {
 })
 
 test_that("columns survive dbClearResult(), dbDisconnect() and gc()", {
-  skip_if(getRversion() < "3.6.0")
   con <- mariadbDefault()
 
   rs <- dbSendQuery(
@@ -210,7 +208,6 @@ test_that("columns survive dbClearResult(), dbDisconnect() and gc()", {
 })
 
 test_that("a materialized column releases the chunk", {
-  skip_if(getRversion() < "3.6.0")
   con <- mariadbDefault()
   withr::defer(dbDisconnect(con))
 

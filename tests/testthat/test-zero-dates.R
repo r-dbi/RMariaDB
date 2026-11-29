@@ -32,7 +32,6 @@ test_that("zero dates (DATE, DATETIME, TIMESTAMP) and partial zero dates (DATE, 
 
 test_that("zero dates are NA via element access and after materialization", {
   skip_on_cran()
-  skip_if(getRversion() < "3.6.0")
 
   con <- mariadb_default()
   on.exit(dbDisconnect(con))
