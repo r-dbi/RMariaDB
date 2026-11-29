@@ -27,6 +27,15 @@ Use for the \code{client.flag} argument to \code{\link[DBI:dbConnect]{dbConnect(
 The flags are provided for completeness.
 To enforce SSL for the DB connection, add the flag \code{CLIENT_SSL}.
 }
+\details{
+By default, the server rejects a function call with a space between the function name and the opening parenthesis,
+such as \verb{SELECT EXTRACT (YEAR FROM date_col)}, with a syntax error (1064).
+Add the flag \code{CLIENT_IGNORE_SPACE} to make the server ignore such spaces for the connection.
+Alternatively, run \verb{SET SESSION sql_mode = CONCAT(@sql_mode, ',IGNORE_SPACE')} after connecting.
+With this setting, the names of built-in functions become reserved words,
+so a table or column with such a name must be quoted with backticks.
+See \url{https://mariadb.com/kb/en/sql-mode/#ignore_space} for details.
+}
 \examples{
 \dontrun{
 library(DBI)
@@ -36,6 +45,10 @@ con2 <- dbConnect(
   MariaDB(),
   client.flag = bitwOr(CLIENT_COMPRESS, CLIENT_SSL)
 )
+
+# Allow a space between a function name and the opening parenthesis
+con3 <- dbConnect(MariaDB(), client.flag = CLIENT_IGNORE_SPACE)
+dbGetQuery(con3, "SELECT EXTRACT (YEAR FROM DATE '2024-01-15') AS y")
 }
 
 }
