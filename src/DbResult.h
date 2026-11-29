@@ -38,6 +38,7 @@ public:
   cpp11::list get_column_info();
 
 private:
+  void check_connection() const;
   void validate_params(const cpp11::list& params) const;
 };
 
