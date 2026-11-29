@@ -10,7 +10,7 @@ RMariaDB
 
 RMariaDB is a database interface and MariaDB driver for R.
 This version is aimed at full compliance with the [DBI specification](https://dbi.r-dbi.org/articles/spec.html),
-as a replacement for the old [RMySQL](https://cran.r-project.org/package=RMySQL) package.
+as the successor to the [RMySQL](https://cran.r-project.org/package=RMySQL) package.
 
 ## Goals and non-goals
 
