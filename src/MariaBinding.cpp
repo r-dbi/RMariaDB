@@ -1,22 +1,13 @@
 #include "pch.h"
-#include <ctime>
 #include <math.h>
 #include "MariaBinding.h"
 #include "integer64.h"
 
-MariaBinding::MariaBinding() :
-  statement(NULL),
-  p(0),
-  i(0),
-  n_rows(0) {
-}
+MariaBinding::MariaBinding() : statement(NULL), p(0), i(0), n_rows(0) {}
 
-MariaBinding::~MariaBinding() {
-}
+MariaBinding::~MariaBinding() {}
 
 void MariaBinding::setup(MYSQL_STMT* statement_) {
-  LOG_VERBOSE;
-
   statement = statement_;
   p = static_cast<int>(mysql_stmt_param_count(statement));
 
@@ -26,27 +17,23 @@ void MariaBinding::setup(MYSQL_STMT* statement_) {
   time_buffers.resize(p);
 }
 
-void MariaBinding::init_binding(const List& params_) {
-  LOG_VERBOSE;
-
+void MariaBinding::init_binding(const cpp11::list& params_) {
   params = params_;
 
   if (params.size() == 0) {
-    stop("Query has no parameters");
+    cpp11::stop("Query has no parameters");
   }
 
   if (p != params.size()) {
-    stop("Number of params don't match (%i vs %i)", p, params.size());
+    cpp11::stop("Number of params don't match (%i vs %i)", p, params.size());
   }
 
   i = 0;
 
   for (int j = 0; j < p; ++j) {
-    RObject param(params[j]);
-    MariaFieldType type = variable_type_from_object(param);
+    cpp11::sexp param(params[j]);
+    const auto type = variable_type_from_object(param);
     types[j] = type;
-
-    LOG_VERBOSE << j << " -> " << type_name(type);
 
     if (j == 0) {
       n_rows = Rf_xlength(param);
@@ -85,17 +72,15 @@ void MariaBinding::init_binding(const List& params_) {
 }
 
 bool MariaBinding::bind_next_row() {
-  LOG_VERBOSE;
-
-  if (i >= n_rows) return false;
+  if (i >= n_rows) {
+    return false;
+  }
 
   R_xlen_t delta = n_rows - i;
 
   for (int j = 0; j < p; ++j) {
-    LOG_VERBOSE << j << " -> " << type_name(types[j]);
-
     bool missing = false;
-    RObject col(params[j]);
+    cpp11::sexp col(params[j]);
 
     switch (types[j]) {
     case MY_LGL:
@@ -146,13 +131,14 @@ bool MariaBinding::bind_next_row() {
         missing = true;
       } else {
         double val = REAL(col)[i];
-        LOG_VERBOSE << val;
         if (types[j] == MY_DATE) {
-          set_date_time_buffer(j, ::floor(val) * 86400.0);
+          set_date_buffer(j, static_cast<int>(::floor(val)));
+          clear_time_buffer(j);
         } else {
-          set_date_time_buffer(j, val);
+          double days = ::floor(val / 86400.0);
+          set_date_buffer(j, static_cast<int>(days));
+          set_time_buffer(j, val - days * 86400.0);
         }
-        LOG_VERBOSE;
         bindings[j].buffer_length = sizeof(MYSQL_TIME);
         bindings[j].buffer = &time_buffers[j];
       }
@@ -163,6 +149,7 @@ bool MariaBinding::bind_next_row() {
         break;
       } else {
         double val = REAL(col)[i];
+        clear_date_buffer(j);
         set_time_buffer(j, val);
         bindings[j].buffer_length = sizeof(MYSQL_TIME);
         bindings[j].buffer = &time_buffers[j];
@@ -179,45 +166,54 @@ bool MariaBinding::bind_next_row() {
     is_null[j] = missing;
   }
 
-  LOG_DEBUG << "Binding";
   mysql_stmt_bind_param(statement, &bindings[0]);
 
   mysql_stmt_attr_set(statement, STMT_ATTR_ARRAY_SIZE, &delta);
 
-  LOG_DEBUG << "Done binding row " << i << " (" << delta << ")";
   i += delta;
   return true;
 }
 
 void MariaBinding::binding_update(int j, enum_field_types type, int size) {
-  LOG_VERBOSE << j << ", " << type << ", " << size;
-
   bindings[j].buffer_length = size;
   bindings[j].buffer_type = type;
   bindings[j].is_null = &is_null[j];
 }
 
-void MariaBinding::set_date_time_buffer(int j, double time) {
-  time_t int_time = static_cast<time_t>(time);
+void MariaBinding::clear_date_buffer(int j) {
+  time_buffers[j].year = 0;
+  time_buffers[j].month = 0;
+  time_buffers[j].day = 0;
+}
 
-  LOG_VERBOSE << time;
-  LOG_VERBOSE << (time - ::floor(time));
-  struct tm* tm = gmtime(&int_time);
-  LOG_VERBOSE << tm->tm_year;
-  LOG_VERBOSE << tm->tm_mon;
-  LOG_VERBOSE << tm->tm_mday;
-  LOG_VERBOSE << tm->tm_hour;
-  LOG_VERBOSE << tm->tm_min;
-  LOG_VERBOSE << tm->tm_sec;
+void MariaBinding::set_date_buffer(int j, const int date) {
+  // https://howardhinnant.github.io/date_algorithms.html#civil_from_days
+  const int date_0 = date + 719468;
+  const int era = (date_0 >= 0 ? date_0 : date_0 - 146096) / 146097;
+  const unsigned doe =
+    static_cast<unsigned>(date_0 - era * 146097);  // [0, 146096]
+  const unsigned yoe =
+    (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;  // [0, 399]
+  const int y = static_cast<int>(yoe) + era * 400;
+  const unsigned doy = doe - (365 * yoe + yoe / 4 - yoe / 100);  // [0, 365]
+  const unsigned mp = (5 * doy + 2) / 153;                       // [0, 11]
+  const unsigned d = doy - (153 * mp + 2) / 5 + 1;               // [1, 31]
+  const unsigned m = mp < 10 ? mp + 3 : mp - 9;                  // [1, 12]
+  const unsigned yr = y + (m <= 2);
 
-  time_buffers[j].year = tm->tm_year + 1900;
-  time_buffers[j].month = tm->tm_mon + 1 ;
-  time_buffers[j].day = tm->tm_mday;
-  time_buffers[j].hour = tm->tm_hour;
-  time_buffers[j].minute = tm->tm_min;
-  time_buffers[j].second = tm->tm_sec;
-  time_buffers[j].second_part = static_cast<unsigned long>((time - ::floor(time)) * 1000000.0);
-  LOG_VERBOSE << time_buffers[j].second_part;
+  // gmtime() fails for dates < 1970 on Windows
+
+  time_buffers[j].year = yr;
+  time_buffers[j].month = m;
+  time_buffers[j].day = d;
+}
+
+void MariaBinding::clear_time_buffer(int j) {
+  time_buffers[j].hour = 0;
+  time_buffers[j].minute = 0;
+  time_buffers[j].second = 0;
+  time_buffers[j].second_part = 0;
+  time_buffers[j].neg = 0;
 }
 
 void MariaBinding::set_time_buffer(int j, double time) {
@@ -233,12 +229,10 @@ void MariaBinding::set_time_buffer(int j, double time) {
   double hours = ::trunc(time / 3600.0);
   double minutes = whole_minutes - hours * 60.0;
 
-  time_buffers[j].year = 0;
-  time_buffers[j].month = 0;
-  time_buffers[j].day = 0;
   time_buffers[j].hour = static_cast<unsigned int>(hours);
   time_buffers[j].minute = static_cast<unsigned int>(minutes);
   time_buffers[j].second = static_cast<unsigned int>(seconds);
-  time_buffers[j].second_part = static_cast<unsigned long>(frac_seconds * 1000000.0);
+  time_buffers[j].second_part =
+    static_cast<unsigned long>(frac_seconds * 1000000.0);
   time_buffers[j].neg = neg;
 }

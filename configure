@@ -5,7 +5,7 @@
 # R CMD INSTALL --configure-vars='INCLUDE_DIR=/.../include LIB_DIR=/.../lib'
 
 # Library settings
-PKG_DEB_NAME="libmariadbclient-dev"
+PKG_DEB_NAME="libmariadb-dev"
 PKG_RPM_NAME="mariadb-connector-c-devel | mariadb-devel | mysql-devel"
 PKG_CSW_NAME="mysql56_dev"
 PKG_BREW_NAME="mariadb-connector-c"
@@ -13,8 +13,20 @@ PKG_TEST_HEADER="<mysql.h>"
 PKG_LIBS="-lmysqlclient"
 
 # Use mysql_config (on Solaris /opt/csw/bin must be in PATH)
-if [ `command -v mysql_config` ]; then
+if [ -n "$RMARIADB_FORCE_MARIADBCONFIG" ]; then
+  echo "Using mariadb_config (forced)"
+  PKGCONFIG_CFLAGS=`mariadb_config --cflags`
+  PKGCONFIG_LIBS=`mariadb_config --libs`
+elif [ -n "$RMARIADB_FORCE_MYSQLCONFIG" ]; then
+  echo "Using mysql_config (forced)"
+  PKGCONFIG_CFLAGS=`mysql_config --cflags`
+  PKGCONFIG_LIBS=`mysql_config --libs`
+elif [ `command -v mysql_config` ]; then
   echo "Using mysql_config"
+  if [ `command -v mariadb_config` ]; then
+    echo "RMariaDB 1.2.0 will default to use mariadb_config."
+    echo "Set the RMARIADB_FORCE_MYSQLCONFIG environment variable to a nonempty value to force mysql_config."
+  fi
   PKGCONFIG_CFLAGS=`mysql_config --cflags`
   PKGCONFIG_LIBS=`mysql_config --libs`
 elif [ `command -v mariadb_config` ]; then
@@ -32,12 +44,8 @@ elif [ "$PKGCONFIG_CFLAGS" ] || [ "$PKGCONFIG_LIBS" ]; then
   echo "Found mysql_config cflags and libs!"
   PKG_CFLAGS=${PKGCONFIG_CFLAGS}
   PKG_LIBS=${PKGCONFIG_LIBS}
-  # Workaround for homebrew linkin bug
-  if [ `uname` = "Darwin" ]; then
-    PKG_LIBS="-L/usr/local/opt/openssl/lib $PKG_LIBS"
-  fi
 elif [ `uname` = "Darwin" ]; then
-  brew --version 2>/dev/null
+  test ! "$CI" && brew --version 2>/dev/null
   if [ $? -eq 0 ]; then
     BREWDIR=`brew --prefix`
   else
@@ -46,14 +54,14 @@ elif [ `uname` = "Darwin" ]; then
   fi
 fi
 
+# For debugging
+echo "Using PKG_CFLAGS=$PKG_CFLAGS"
+echo "Using PKG_LIBS=$PKG_LIBS"
+
 # Find compiler
 CC=`${R_HOME}/bin/R CMD config CC`
 CFLAGS=`${R_HOME}/bin/R CMD config CFLAGS`
 CPPFLAGS=`${R_HOME}/bin/R CMD config CPPFLAGS`
-
-# For debugging
-echo "Using PKG_CFLAGS=$PKG_CFLAGS"
-echo "Using PKG_LIBS=$PKG_LIBS"
 
 # Test configuration
 echo "#include $PKG_TEST_HEADER" | ${CC} ${CPPFLAGS} ${PKG_CFLAGS} ${CFLAGS} -E -xc - >/dev/null 2> configure.log

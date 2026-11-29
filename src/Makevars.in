@@ -1,2 +1,7 @@
-PKG_CPPFLAGS=@cflags@ -Ivendor -DRCPP_DEFAULT_INCLUDE_CALL=false -DRCPP_USING_UTF8_ERROR_STRING -DBOOST_NO_AUTO_PTR
+PKG_CPPFLAGS=@cflags@ -Ivendor -DBOOST_NO_AUTO_PTR
 PKG_LIBS=@libs@
+
+all: cleanup
+
+cleanup: $(SHLIB)
+	@rm -Rf ../.deps

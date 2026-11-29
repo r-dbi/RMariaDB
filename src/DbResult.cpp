@@ -3,13 +3,9 @@
 #include "DbConnection.h"
 #include "DbResultImpl.h"
 
-
-
 // Construction ////////////////////////////////////////////////////////////////
 
-DbResult::DbResult(const DbConnectionPtr& pConn) :
-  pConn_(pConn)
-{
+DbResult::DbResult(const DbConnectionPtr& pConn) : pConn_(pConn) {
   pConn_->check_connection();
 
   // subclass constructor can throw, the destructor will remove the
@@ -24,7 +20,6 @@ DbResult::~DbResult() {
     }
   } catch (...) {}
 }
-
 
 // Publics /////////////////////////////////////////////////////////////////////
 
@@ -44,22 +39,26 @@ int DbResult::n_rows_affected() {
   return impl->n_rows_affected();
 }
 
-void DbResult::bind(const List& params) {
+void DbResult::bind(const cpp11::list& params) {
   validate_params(params);
   impl->bind(params);
 }
 
-List DbResult::fetch(const int n_max) {
-  if (!is_active())
-    stop("Inactive result set");
+cpp11::list DbResult::fetch(const int n_max) {
+  if (!is_active()) {
+    cpp11::stop("Inactive result set");
+  }
 
   return impl->fetch(n_max);
 }
 
-List DbResult::get_column_info() {
-  List out = impl->get_column_info();
+cpp11::list DbResult::get_column_info() {
+  // Memory leak if cpp11::writable::list is returned?
+  // https://github.com/r-dbi/RMariaDB/issues/309
+  cpp11::writable::list out = impl->get_column_info();
 
-  out.attr("row.names") = IntegerVector::create(NA_INTEGER, -Rf_length(out[0]));
+  out.attr("row.names") =
+    cpp11::integers({ NA_INTEGER, static_cast<int>(-Rf_length(out[0])) });
   out.attr("class") = "data.frame";
 
   return out;
@@ -67,20 +66,23 @@ List DbResult::get_column_info() {
 
 void DbResult::close() {
   // Called from destructor
-  if (impl) impl->close();
+  if (impl) {
+    impl->close();
+  }
 }
 
 // Privates ///////////////////////////////////////////////////////////////////
 
-void DbResult::validate_params(const List& params) const {
+void DbResult::validate_params(const cpp11::list& params) const {
   if (params.size() != 0) {
-    SEXP first_col = params[0];
-    int n = Rf_length(first_col);
+    auto first_col = params[0];
+    auto n = Rf_length(first_col);
 
     for (int j = 1; j < params.size(); ++j) {
-      SEXP col = params[j];
-      if (Rf_length(col) != n)
-        stop("Parameter %i does not have length %d.", j + 1, n);
+      auto col = params[j];
+      if (Rf_length(col) != n) {
+        cpp11::stop("Parameter %i does not have length %d.", j + 1, n);
+      }
     }
   }
 }

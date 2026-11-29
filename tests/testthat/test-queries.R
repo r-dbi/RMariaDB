@@ -1,5 +1,3 @@
-context("queries")
-
 # Can't test this in a generic fashion
 test_that("setting parameter query is always complete", {
   conn <- mariadbDefault()
@@ -32,7 +30,7 @@ test_that("fractional seconds in datetime (#170)", {
     dataframe,
     overwrite = TRUE,
     temporary = TRUE,
-    field.types = c(DateTime="datetime(6)"),
+    field.types = c(DateTime = "datetime(6)"),
     row.names = FALSE
   )
 
@@ -46,10 +44,38 @@ test_that("fractional seconds in datetime (#170)", {
   dbDisconnect(con)
 })
 
+test_that("fractional seconds in time (#288)", {
+  con <- mariadbDefault()
+
+  time_str <- "09:30:01.123456"
+  time_hms <- hms::as_hms(time_str)
+  dataframe <- data.frame(Time = time_hms)
+
+  dbWriteTable(
+    con,
+    "my_table",
+    dataframe,
+    overwrite = TRUE,
+    temporary = TRUE,
+    field.types = c(Time = "time(6)"),
+    row.names = FALSE
+  )
+
+  out <- dbReadTable(con, "my_table")
+  expect_equal(dataframe, out)
+  expect_equal(out$Time, time_hms)
+  expect_equal(format(out$Time), time_str)
+
+  dbDisconnect(con)
+})
+
 test_that("timezone argument (#184)", {
   skip_on_cran()
 
-  conn <- mariadb_default(timezone = "+02:00")
+  expect_warning(
+    conn <- mariadb_default(timezone = "+02:00"),
+    "Invalid time zone"
+  )
   tz <- dbGetQuery(conn, "SELECT @@session.time_zone")
   expect_equal(tz[[1]], "+02:00")
   dbDisconnect(conn)
@@ -60,9 +86,11 @@ test_that("bit(1) fields support NA values (#201)", {
   on.exit(dbDisconnect(con))
 
   dbWriteTable(con, "testbit1",
-    data.frame(a = c(NA_integer_, 0:1), b = c(1, 2, 3)),
+    data.frame(a = c(NA_integer_, 0:1), b = 1:3),
     field.types = c(a = "BIT(1)"), overwrite = TRUE
   )
   result <- dbGetQuery(con, "SELECT a FROM testbit1 ORDER BY b")$a
   expect_equal(result, c(NA, FALSE, TRUE))
+
+  dbRemoveTable(con, "testbit1")
 })
