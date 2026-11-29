@@ -47,3 +47,5 @@ src\/RCS
 ^\.clang-format$
 ^\.clang-format-ignore$
 ^\.ccache$
+^index\.md$
+^README\.Rmd$
