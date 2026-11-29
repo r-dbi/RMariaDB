@@ -386,7 +386,7 @@ test_that("dbWriteTable(overwrite = TRUE) keeps the old table on bad times and n
   name <- "bind_overwrite_keep"
   old <- data.frame(a = 1:3, b = c("x", "y", "z"))
   dbWriteTable(con, name, old, overwrite = TRUE)
-  on.exit(dbRemoveTable(con, name, fail_if_missing = FALSE), add = TRUE)
+  on.exit(dbRemoveTable(con, name, fail_if_missing = FALSE), add = TRUE, after = FALSE)
 
   bad_time <- data.frame(ts = .POSIXct(c(0, 1e13), tz = "UTC"))
   expect_error(dbWriteTable(con, name, bad_time, overwrite = TRUE))
