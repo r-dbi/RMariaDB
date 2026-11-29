@@ -60,6 +60,17 @@ The other \code{bigint} values map \verb{BIGINT UNSIGNED} columns
 to integer (\code{NA} where a value does not fit), to plain double,
 or to exact decimal strings.
 }
+\section{Type mapping}{
+
+The types of expressions follow the same rules as those of columns.
+With the default \code{bigint = "integer64"},
+\verb{BIGINT UNSIGNED} expressions such as \code{LAST_INSERT_ID()}
+and \verb{CAST(... AS UNSIGNED)} of some large values
+return \code{mariadb_uint64} vectors.
+\verb{INT UNSIGNED} expressions such as \code{CONNECTION_ID()}, \code{CRC32()}
+and \verb{CAST(? AS UNSIGNED)} of small values return doubles.
+}
+
 \examples{
 if (mariadbHasDefault()) {
   con <- dbConnect(RMariaDB::MariaDB(), dbname = "test")

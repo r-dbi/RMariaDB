@@ -28,6 +28,15 @@
 #' to integer (`NA` where a value does not fit), to plain double,
 #' or to exact decimal strings.
 #'
+#' @section Type mapping:
+#' The types of expressions follow the same rules as those of columns.
+#' With the default `bigint = "integer64"`,
+#' `BIGINT UNSIGNED` expressions such as `LAST_INSERT_ID()`
+#' and `CAST(... AS UNSIGNED)` of some large values
+#' return `mariadb_uint64` vectors.
+#' `INT UNSIGNED` expressions such as `CONNECTION_ID()`, `CRC32()`
+#' and `CAST(? AS UNSIGNED)` of small values return doubles.
+#'
 #' @param x A `mariadb_uint64` vector, as returned by [dbFetch()].
 #' @param i Indexes, as for [base::Extract].
 #' @param ... Passed on to [print()] for `print()`, ignored otherwise.
