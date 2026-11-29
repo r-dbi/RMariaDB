@@ -41,7 +41,9 @@ MariaResultPrep::MariaResultPrep(
       nParams_(0),
       bound_(false),
       complete_(false),
-      is_statement_(is_statement) {
+      is_statement_(is_statement),
+      mysql_server_(false),
+      first_set_(false) {
   pStatement_ = mysql_stmt_init(pConn_->get_conn());
   if (pStatement_ == NULL) {
     cpp11::stop("Out of memory");
@@ -79,10 +81,10 @@ void MariaResultPrep::send_query(const std::string& sql) {
 
     unknown_types_.assign(nCols_, false);
     if (nParams_ > 0) {
-      bool mysql_server = !is_mariadb_server(pConn_->get_conn());
+      mysql_server_ = !is_mariadb_server(pConn_->get_conn());
       MYSQL_FIELD* fields = mysql_fetch_fields(pSpec_);
       for (int i = 0; i < nCols_; ++i) {
-        unknown_types_[i] = is_unknown_type(fields[i], mysql_server);
+        unknown_types_[i] = is_unknown_type(fields[i], mysql_server_);
       }
     }
   }
@@ -123,6 +125,8 @@ void MariaResultPrep::bind(const cpp11::list& params) {
   bound_ = false;
   rowsAffected_ = 0;
   rowsFetched_ = 0;
+  first_set_ = true;
+  first_set_null_.assign(nCols_, true);
 
   bindingInput_.setup(pStatement_);
   bindingInput_.init_binding(params);
@@ -168,8 +172,17 @@ bool MariaResultPrep::step() {
     if (!bindingInput_.bind_next_row()) {
       return false;
     }
+    first_set_ = false;
     execute();
     update_metadata(false);
+  }
+
+  if (first_set_) {
+    for (int j = 0; j < nCols_; ++j) {
+      if (first_set_null_[j] && !bindingOutput_.is_null(j)) {
+        first_set_null_[j] = false;
+      }
+    }
   }
 
   rowsFetched_++;
@@ -345,6 +358,10 @@ void MariaResultPrep::cache_metadata() {
 // because their rows are appended to the same data frame by fetch().
 // A column that holds only NULL in a later set is fine,
 // its values are read as NA.
+// With MySQL, a string column whose rows in the first set are all NULL
+// got its type only from a NULL parameter.
+// It stays a string when a later set reports another type,
+// the client library converts those values to strings.
 // Any other change of a placeholder column is an error,
 // rather than a silent misreading of its values.
 // (Columns with a type known at prepare time are converted
@@ -406,7 +423,12 @@ void MariaResultPrep::update_metadata(bool first_set) {
     bool binary = fields[i].charsetnr == 63;
     bool length1 = fields[i].length == 1;
     types[i] = variable_type_from_field_type(fields[i].type, binary, length1);
-    if (!first_set && types[i] != types_[i] && mismatch < 0) {
+    if (first_set || types[i] == types_[i]) {
+      continue;
+    }
+    if (mysql_server_ && types_[i] == MY_STR && first_set_null_[i]) {
+      types[i] = MY_STR;
+    } else if (mismatch < 0) {
       mismatch = i;
     }
   }

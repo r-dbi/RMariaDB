@@ -23,6 +23,11 @@ class MariaResultPrep : boost::noncopyable, public MariaResultImpl {
   int nCols_, nParams_;
   bool bound_, complete_;
   bool is_statement_;
+  bool mysql_server_;
+  // Whether the rows of the current parameter set are the first set's,
+  // and which columns hold only NULL in those rows, see update_metadata()
+  bool first_set_;
+  std::vector<bool> first_set_null_;
 
   std::vector<MariaFieldType> types_;
   std::vector<std::string> names_;

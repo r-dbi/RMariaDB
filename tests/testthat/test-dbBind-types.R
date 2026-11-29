@@ -54,9 +54,10 @@ test_that("placeholder columns with several parameter sets (#604)", {
       c(NA, 1.5, 2.5)
     )
   } else {
-    expect_error(
-      dbGetQuery(con, "SELECT ? AS x", params = list(c(NA, 1.5, 2.5))),
-      "has type double for this set of parameters, but string"
+    # The NULL in the first set gives a string column
+    expect_identical(
+      dbGetQuery(con, "SELECT ? AS x", params = list(c(NA, 1.5, 2.5)))$x,
+      c(NA, "1.5", "2.5")
     )
   }
   expect_identical(
@@ -73,12 +74,12 @@ test_that("NULL in the first parameter set (#604)", {
   con <- mariadbDefault()
   on.exit(dbDisconnect(con))
 
-  params <- list(blob::blob(NULL, as.raw(1:3)))
+  params <- list(blob::blob(NULL, charToRaw("abc")))
   out <- dbGetQuery(con, "SELECT ? AS x", params = params)
   if (is_mariadb_server(con)) {
-    expect_identical(out$x, blob::blob(NULL, as.raw(1:3)))
+    expect_identical(out$x, blob::blob(NULL, charToRaw("abc")))
   } else {
-    expect_identical(out$x, c(NA, rawToChar(as.raw(1:3))))
+    expect_identical(out$x, c(NA, "abc"))
   }
 })
 
@@ -172,7 +173,10 @@ test_that("a type change between parameter sets leaves the result usable (#604)"
     dbBind(res, list(1L, 2L, NA_integer_))
     expect_identical(dbFetch(res)$x, 2L)
   } else {
-    # The type of the first execution sticks
+    # Known limitation of MySQL servers, not the desired behavior:
+    # the type of the first execution sticks,
+    # and the server silently converts 'a' to 0.
+    # The client cannot detect this.
     expect_identical(dbFetch(res)$x, bit64::as.integer64(c(1, 0)))
     expect_true(dbHasCompleted(res))
 
@@ -191,10 +195,9 @@ test_that("an NA integer parameter in the first set keeps a column integer (#604
     out <- dbGetQuery(con, sql, params = params)
     expect_identical(out$x, c(NA, 5L))
   } else {
-    expect_error(
-      dbGetQuery(con, sql, params = params),
-      "has type integer64 for this set of parameters, but string"
-    )
+    # The NULL in the first set gives a string column
+    out <- dbGetQuery(con, sql, params = params)
+    expect_identical(out$x, c(NA, "5"))
   }
 })
 

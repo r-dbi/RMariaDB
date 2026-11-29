@@ -30,10 +30,10 @@ public:
 public:
   void setup(MYSQL_STMT* pStatement, const std::vector<MariaFieldType>& types);
   void set_list_value(SEXP x, int i, int j);
+  bool is_null(int j);
 
 private:
   // Value accessors -----------------------------------------------------------
-  bool is_null(int j);
 
   int value_int(int j);
   int value_bool(int j);
