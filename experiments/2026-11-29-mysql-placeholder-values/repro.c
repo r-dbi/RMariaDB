@@ -16,6 +16,7 @@
  *   c2 bind the result after each execute with the post-execute type
  *   c3 STMT_ATTR_UPDATE_MAX_LENGTH + mysql_stmt_store_result, buffer of max_length
  *   c4 empty buffer as in a, but refetch with a buffer of at least 64 bytes
+ *   c5 c2, and re-prepare the statement when a non-NULL parameter changes its type
  *
  * Every variant prints one line starting with "VERDICT ".
  */
@@ -442,8 +443,10 @@ static void init_cases(void) {
   ncases = n;
 }
 
-/* Runs every case with one strategy, prints details and one verdict line. */
-static void run_variant(const char* id, const char* desc, strategy fn) {
+/* Runs every case with one strategy, prints details and one verdict line.
+ * With `reprepare`, the statement is closed and prepared again
+ * whenever a non-NULL parameter changes its kind from the previous non-NULL one. */
+static void run_variant_ex(const char* id, const char* desc, strategy fn, bool reprepare) {
   char summary[2048] = "";
   int bad = 0, err = 0;
   printf("\n== %s: %s\n", id, desc);
@@ -453,9 +456,23 @@ static void run_variant(const char* id, const char* desc, strategy fn) {
     st_state s;
     memset(&s, 0, sizeof s);
     bool case_ok = true, case_err = false;
+    enum kind last = K_NULL;
+    int first = 0;
     for (int k = 0; k < vc->nsets; k++) {
+      enum kind kk = vc->sets[k].kind;
+      if (reprepare && kk != K_NULL) {
+        if (last != K_NULL && kk != last) {
+          mysql_stmt_close(st);
+          st = prepare("SELECT ? AS x");
+          free(s.buf);
+          memset(&s, 0, sizeof s);
+          first = k;
+          printf("  %-3s %-24s set%d re-prepared\n", id, vc->name, k);
+        }
+        last = kk;
+      }
       if (bind_params(st, &vc->sets[k], 1)) die("bind_param", mysql_stmt_error(st));
-      res_t r = fn(st, &s, k);
+      res_t r = fn(st, &s, k - first);
       bool m = r.ok && matches(&vc->sets[k], r.is_null, r.val, r.len);
       if (!r.ok) case_err = true;
       if (!m) case_ok = false;
@@ -472,6 +489,8 @@ static void run_variant(const char* id, const char* desc, strategy fn) {
   }
   printf("VERDICT %s %s: %s (%s)\n", id, desc, err ? "ERROR" : bad ? "WRONG" : "OK", summary);
 }
+
+static void run_variant(const char* id, const char* desc, strategy fn) { run_variant_ex(id, desc, fn, false); }
 
 /* a, supplement: the reported length depends on the buffer, not on the value. */
 static void buffer_sweep(void) {
@@ -607,6 +626,7 @@ int main(void) {
   run_variant("c2", "rebind with post-execute type after each execute", run_c2);
   run_variant("c3", "STMT_ATTR_UPDATE_MAX_LENGTH + store_result", run_c3);
   run_variant("c4", "empty buffer, refetch with at least 64 bytes", run_c4);
+  run_variant_ex("c5", "c2 plus re-prepare when a parameter changes its type", run_c2, true);
 
   mysql_close(conn);
   return 0;
