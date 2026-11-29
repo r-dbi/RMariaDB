@@ -374,3 +374,25 @@ test_that("dbWriteTable() with load_data_local_infile writes NaN and NA numbers 
   res <- dbGetQuery(con, "SELECT x FROM bind_infile_num_na ORDER BY i")
   expect_equal(res$x, c(NA, NA, 1.5))
 })
+
+test_that("dbWriteTable(overwrite = TRUE) keeps the old table on bad times and numbers (#613)", {
+  skip_on_cran()
+  con <- tryCatch(
+    mariadb_default(timezone = "UTC"),
+    error = function(e) skip("No default MariaDB database")
+  )
+  on.exit(dbDisconnect(con), add = TRUE)
+
+  name <- "bind_overwrite_keep"
+  old <- data.frame(a = 1:3, b = c("x", "y", "z"))
+  dbWriteTable(con, name, old, overwrite = TRUE)
+  on.exit(dbRemoveTable(con, name, fail_if_missing = FALSE), add = TRUE)
+
+  bad_time <- data.frame(ts = .POSIXct(c(0, 1e13), tz = "UTC"))
+  expect_error(dbWriteTable(con, name, bad_time, overwrite = TRUE))
+  expect_equal(dbReadTable(con, name), old)
+
+  bad_number <- data.frame(x = c(1, Inf))
+  expect_error(dbWriteTable(con, name, bad_number, overwrite = TRUE), "infinite numeric")
+  expect_equal(dbReadTable(con, name), old)
+})

@@ -64,8 +64,9 @@ db_append_table <- function(conn, name, value, warn_factor = TRUE, safe = TRUE, 
     set
   )
 
+  on.exit(unlink(path))
   file <- file(path, "wb")
-  on.exit(close(file))
+  on.exit(close(file), add = TRUE)
 
   readr::write_delim(
     csv_quote(value, warn_factor, conn), file, quote = "none", delim = "\t", na = "\\N",
