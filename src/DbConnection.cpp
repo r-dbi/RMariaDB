@@ -1,15 +1,28 @@
 #include "pch.h"
 #include "DbConnection.h"
 #include "DbResult.h"
+#include "DeferredWarnings.h"
 
 DbConnection::DbConnection()
     : pConn_(NULL), pCurrentResult_(NULL), transacting_(false) {}
 
 DbConnection::~DbConnection() {
   if (is_valid()) {
-    cpp11::warning(
-      std::string("call dbDisconnect() when finished working with a connection")
-    );
+    // Queue only, a destructor must not call into R.
+    // The next call into the library signals it,
+    // the call that triggered garbage collection is unrelated.
+    // A result keeps its connection alive,
+    // so disconnect() finds no result here
+    // and queues nothing for the current call.
+    try {
+      defer_pending_warning(
+        "A connection from an earlier operation was garbage-collected "
+        "without dbDisconnect(): "
+        "call dbDisconnect() when finished working with a connection"
+      );
+    } catch (...) {
+      // A destructor must not throw, not even std::bad_alloc.
+    }
     disconnect();
   }
 }
@@ -175,11 +188,9 @@ void DbConnection::disconnect() {
   }
 
   if (has_query()) {
-    cpp11::warning(
-      std::string(
-        "There is a result object still in use.\n"
-        "The connection will be automatically released when it is closed"
-      )
+    defer_warning(
+      "There is a result object still in use.\n"
+      "It has been closed with the connection."
     );
   }
 
@@ -188,6 +199,14 @@ void DbConnection::disconnect() {
   } catch (...) {};
 
   pConn_ = NULL;
+
+  // Close the result only after the connection: mysql_close() detaches its
+  // statements, so that mysql_stmt_close() only frees memory instead of
+  // reading the remaining rows of an unbuffered result.
+  // The result becomes invalid and its methods fail cleanly (#615).
+  if (pCurrentResult_ != NULL) {
+    reset_current_result(pCurrentResult_);
+  }
 }
 
 bool DbConnection::is_valid() {
@@ -258,11 +277,9 @@ void DbConnection::set_current_result(DbResult* pResult) {
     return;
   }
 
+  // result_create() warns about cancelling the previous query
+  // before any C++ work starts.
   if (pCurrentResult_ != NULL) {
-    if (pResult != NULL) {
-      cpp11::warning("Cancelling previous query");
-    }
-
     pCurrentResult_->close();
   }
   pCurrentResult_ = pResult;

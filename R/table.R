@@ -189,6 +189,12 @@ all_integerish <- function(x) {
 }
 
 get_char_type <- function(x) {
+  # Without a non-NA value there is no width to size from,
+  # e.g. for the zero-row prototypes that dbCreateTableArrow() uses:
+  # use a type that holds any string, as for wide values.
+  if (all(is.na(x))) {
+    return("TEXT")
+  }
   width <- max(nchar(enc2utf8(x)), 1, na.rm = TRUE)
   if (width > 255) {
     "TEXT"
