@@ -21,12 +21,12 @@ runs:
     # MariaDB 12.3 (default) and 11.8, MySQL 8.4 only.
     # 11.8 and 8.4 are also available on the other runner images in the matrix.
     - uses: ankane/setup-mariadb@v1
-      if: (matrix.config.mysql_server == '') || ! matrix.config.mysql_server
+      if: env.RMARIADB_CI_MYSQL_SERVER != 'true'
       with:
         mariadb-version: "11.8"
 
     - uses: ankane/setup-mysql@v1
-      if: matrix.config.mysql_server
+      if: env.RMARIADB_CI_MYSQL_SERVER == 'true'
       with:
         mysql-version: "8.4"
 
@@ -34,7 +34,7 @@ runs:
       # Bare `mariadb_config` segfaults with the `libmariadb-dev` shipped by
       # Ubuntu 26.04 (1:11.8.6-5ubuntu0.1), so query the individual settings
       # that `configure` uses instead.
-      if: runner.os == 'Linux' && ((matrix.config.mysql_client == '') || ! matrix.config.mysql_client)
+      if: runner.os == 'Linux' && env.RMARIADB_CI_MYSQL_CLIENT != 'true'
       run: |
         sudo apt-get purge -y libmysqlclient-dev
         sudo apt-get update -y
