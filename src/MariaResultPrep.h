@@ -24,11 +24,12 @@ class MariaResultPrep : boost::noncopyable, public MariaResultImpl {
   int nCols_, nParams_;
   bool bound_, complete_;
   bool is_statement_;
+  std::string sql_;
 
   std::vector<MariaFieldType> types_;
   std::vector<std::string> names_;
   std::vector<MariaFieldInfo> fields_;
-  // Columns whose type is unknown at prepare time, see update_metadata()
+  // Columns of type NULL at prepare time, see update_metadata()
   std::vector<bool> unknown_types_;
   MariaBinding bindingInput_;
   MariaRow bindingOutput_;
@@ -57,6 +58,7 @@ public:
 
 private:
   void execute();
+  void reprepare();
 
   bool has_result() const;
   bool step();

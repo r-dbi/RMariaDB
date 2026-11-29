@@ -50,9 +50,9 @@ public:
   // also for a query without rows or a statement without columns.
   // `names` and `types` are the columns as RMariaDB reads them.
   // `fields` is the result metadata cached at send_query() or at the first
-  // dbBind() (after execute for a query without parameters), for a placeholder
-  // column such as `SELECT ? AS x` from the first parameter set of the last
-  // dbBind(), see MariaResultPrep::update_metadata(). For a parameterised query
+  // dbBind() (after execute for a query without parameters), for a query with
+  // parameters from the first parameter set of the last dbBind(),
+  // see MariaResultPrep::update_metadata(). For a parameterised query
   // whose metadata only appears after execute(), begin() receives empty
   // vectors. The columns are final then: a later parameter set with other types
   // fails in step(). The arguments refer to the live cache of the result, so
