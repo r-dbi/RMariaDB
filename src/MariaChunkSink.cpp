@@ -12,13 +12,14 @@ MariaChunkSink::MariaChunkSink(int n_max) : n_max_(n_max) {}
 void MariaChunkSink::begin(
   const std::vector<std::string>& names,
   const std::vector<MariaFieldType>& types,
-  const std::vector<MariaFieldInfo>& fields
+  const std::vector<MariaFieldInfo>& /* fields */
 ) {
   names_ = names;
   types_ = types;
-  chunk_.reset(new MariaChunk(names, types, fields));
-  // Capped, so that a large n does not allocate for rows that never come
-  chunk_->reserve(n_max_ < 0 ? 100 : std::min(n_max_, 65536));
+  chunk_.reset(new MariaChunk(names, types));
+  // Capped, so that a large n does not allocate for rows that never come;
+  // the buffers grow as needed beyond that.
+  chunk_->reserve(n_max_ < 0 ? 100 : std::min(n_max_, 1024));
 }
 
 void MariaChunkSink::append(MariaRowView& row) {
@@ -66,6 +67,16 @@ void MariaChunkSink::append(MariaRowView& row) {
       {
         const unsigned char* data = row.value_bytes(j);
         const size_t length = row.value_length(j);
+        if (types_[j] == MY_STR && length > 0 &&
+            memchr(data, 0, length) != NULL) {
+          // R strings cannot hold NUL: fail during the fetch, as before,
+          // with R's own message, rather than on access to the column.
+          cpp11::safe[Rf_mkCharLenCE](
+            reinterpret_cast<const char*>(data),
+            static_cast<int>(length),
+            CE_UTF8
+          );
+        }
         unsigned char* dest = chunk.append_var(j, length);
         if (length > 0) {
           memcpy(dest, data, length);

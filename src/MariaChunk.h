@@ -8,15 +8,7 @@
 #include <string>
 #include <vector>
 
-#include "MariaRowSink.h"
 #include "MariaTypes.h"
-
-// Metadata of one result column, as MariaRowSink::begin() receives it
-struct MariaColumnInfo {
-  std::string name;
-  MariaFieldType type;
-  MariaFieldInfo field;
-};
 
 // One fetched chunk of a result set, held in client memory.
 //
@@ -31,36 +23,18 @@ struct MariaColumnInfo {
 // and it is never modified after the fetch that filled it.
 class MariaChunk : boost::noncopyable {
 public:
-  struct Column {
-    MariaColumnInfo info;
-    size_t width;  // 0 for variable-length columns
-    std::vector<uint8_t> nulls;
-    std::vector<unsigned char> fixed;
-    std::vector<unsigned char> var;
-    std::vector<uint64_t> offsets;
-  };
-
-  // `fields` may be empty, for a statement without result columns
   MariaChunk(
     const std::vector<std::string>& names,
-    const std::vector<MariaFieldType>& types,
-    const std::vector<MariaFieldInfo>& fields
+    const std::vector<MariaFieldType>& types
   );
 
   // Metadata ------------------------------------------------------------------
   int n_cols() const;
   size_t n_rows() const;
-  const MariaColumnInfo& info(int j) const;
+  const std::string& name(int j) const;
   MariaFieldType type(int j) const;
 
   // Storage -------------------------------------------------------------------
-  bool is_var(int j) const;
-  size_t width(int j) const;
-  const uint8_t* nulls(int j) const;
-  const unsigned char* fixed_data(int j) const;
-  const unsigned char* var_data(int j) const;
-  const uint64_t* offsets(int j) const;
-
   bool is_null(int j, size_t i) const;
   const unsigned char* fixed_cell(int j, size_t i) const;
   const unsigned char* var_cell(int j, size_t i) const;
@@ -81,12 +55,20 @@ public:
   void finish_row();
 
 private:
+  struct Column {
+    std::string name;
+    MariaFieldType type;
+    size_t width;  // 0 for variable-length columns
+    std::vector<uint8_t> nulls;
+    std::vector<unsigned char> fixed;
+    std::vector<unsigned char> var;
+    std::vector<uint64_t> offsets;
+  };
+
   std::vector<Column> columns_;
   size_t n_rows_;
 };
 
 typedef boost::shared_ptr<MariaChunk> MariaChunkPtr;
-
-size_t maria_type_width(MariaFieldType type);
 
 #endif  // RMARIADB_MARIA_CHUNK_H

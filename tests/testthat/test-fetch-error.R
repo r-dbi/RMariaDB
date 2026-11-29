@@ -18,3 +18,14 @@ test_that("an error during a fetch reports the server's message (#603)", {
   on.exit(dbClearResult(rs), add = TRUE, after = FALSE)
   expect_error(dbFetch(rs), "Subquery returns more than 1 row [1242]", fixed = TRUE)
 })
+
+test_that("a string with an embedded NUL fails the fetch", {
+  con <- mariadbDefault()
+  on.exit(dbDisconnect(con))
+
+  sql <- "SELECT CONVERT(CONCAT('a', CHAR(0 USING utf8mb4), 'b') USING utf8mb4) AS s"
+  expect_error(dbGetQuery(con, sql), "embedded nul in string: 'a\\0b'", fixed = TRUE)
+
+  # The connection remains usable
+  expect_equal(dbGetQuery(con, "SELECT 1 AS x"), data.frame(x = 1L))
+})

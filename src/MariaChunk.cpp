@@ -6,7 +6,7 @@
 #include "MariaUtils.h"
 #include "integer64.h"
 
-size_t maria_type_width(MariaFieldType type) {
+static size_t maria_type_width(MariaFieldType type) {
   switch (type) {
   case MY_INT32:
   case MY_LGL:
@@ -27,15 +27,13 @@ size_t maria_type_width(MariaFieldType type) {
 
 MariaChunk::MariaChunk(
   const std::vector<std::string>& names,
-  const std::vector<MariaFieldType>& types,
-  const std::vector<MariaFieldInfo>& fields
+  const std::vector<MariaFieldType>& types
 )
     : columns_(types.size()), n_rows_(0) {
   for (size_t j = 0; j < types.size(); ++j) {
     Column& col = columns_[j];
-    col.info.name = names[j];
-    col.info.type = types[j];
-    col.info.field = j < fields.size() ? fields[j] : MariaFieldInfo();
+    col.name = names[j];
+    col.type = types[j];
     col.width = maria_type_width(types[j]);
     if (col.width == 0) {
       col.offsets.push_back(0);
@@ -53,39 +51,15 @@ size_t MariaChunk::n_rows() const {
   return n_rows_;
 }
 
-const MariaColumnInfo& MariaChunk::info(int j) const {
-  return columns_[j].info;
+const std::string& MariaChunk::name(int j) const {
+  return columns_[j].name;
 }
 
 MariaFieldType MariaChunk::type(int j) const {
-  return columns_[j].info.type;
+  return columns_[j].type;
 }
 
 // Storage ---------------------------------------------------------------------
-
-bool MariaChunk::is_var(int j) const {
-  return columns_[j].width == 0;
-}
-
-size_t MariaChunk::width(int j) const {
-  return columns_[j].width;
-}
-
-const uint8_t* MariaChunk::nulls(int j) const {
-  return columns_[j].nulls.data();
-}
-
-const unsigned char* MariaChunk::fixed_data(int j) const {
-  return columns_[j].fixed.data();
-}
-
-const unsigned char* MariaChunk::var_data(int j) const {
-  return columns_[j].var.data();
-}
-
-const uint64_t* MariaChunk::offsets(int j) const {
-  return columns_[j].offsets.data();
-}
 
 bool MariaChunk::is_null(int j, size_t i) const {
   return columns_[j].nulls[i] != 0;
@@ -171,7 +145,7 @@ static double value_time(const MYSQL_TIME& mytime) {
 }
 
 double MariaChunk::value_real(int j, size_t i) const {
-  const MariaFieldType type = columns_[j].info.type;
+  const MariaFieldType type = columns_[j].type;
 
   if (is_null(j, i)) {
     if (type == MY_INT64) {

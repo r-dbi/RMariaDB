@@ -437,7 +437,7 @@ cpp11::list df_from_chunk(const MariaChunkPtr& chunk) {
   std::vector<std::string> names;
   std::vector<MariaFieldType> types;
   for (int j = 0; j < p; ++j) {
-    names.push_back(chunk->info(j).name);
+    names.push_back(chunk->name(j));
     types.push_back(chunk->type(j));
   }
 
