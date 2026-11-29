@@ -55,7 +55,7 @@ void DbConnection::connect(
 
   // Set SSL options
   if (client_flag & CLIENT_SSL) {
-#if MYSQL_VERSION_ID >= 80000 && MYSQL_VERSION_ID < 100000
+#if RMARIADB_MYSQL_8_OR_LATER
     // MySQL 8.0 deprecated the enforce SSL flag in prefernce to defining an SSL
     // MODE
     unsigned int ssl_mode_ = SSL_MODE_REQUIRED;
@@ -81,7 +81,7 @@ void DbConnection::connect(
     client_flag &= ~CLIENT_SSL;
   }
   if (client_flag & CLIENT_SSL_VERIFY_SERVER_CERT) {
-#if MYSQL_VERSION_ID >= 80000 && MYSQL_VERSION_ID < 100000
+#if RMARIADB_MYSQL_8_OR_LATER
     // Note: in MySQL 8.0, there is only mode, so we "upgrade" the mode to
     // verify identity. Also, MySQL 8.0 has the ability to just verify the
     // server CA, but our interface doesn't define that. If that is the desired
