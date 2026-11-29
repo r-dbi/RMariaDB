@@ -55,12 +55,15 @@ jobs:
 
       # On Ubuntu 26.04, libmariadb-dev pulls in mariadb-common, which conflicts with mysql-server
       # (see .github/versions-matrix.R).
-      # Unpacking the packages without installing them sidesteps the conflict,
-      # and gives the same Connector/C on both servers' runners.
+      # Unpacking the packages without installing them sidesteps the conflict.
+      # The version differs between the runners:
+      # setup-mariadb adds the MariaDB repository, so the MariaDB runner gets its Connector/C,
+      # and the MySQL runner gets Ubuntu's.
       - name: Unpack libmariadb (Connector/C)
         if: matrix.client == 'libmariadb'
         run: |
           mkdir -p "$RUNNER_TEMP/debs" && cd "$RUNNER_TEMP/debs"
+          sudo apt-get update -y
           apt-get download libmariadb3 libmariadb-dev
           ls -l
           for f in *.deb; do dpkg -x "$f" "$RUNNER_TEMP/libmariadb"; done
