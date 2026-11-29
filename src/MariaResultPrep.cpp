@@ -87,12 +87,20 @@ void MariaResultPrep::execute() {
 
 void MariaResultPrep::bind(const cpp11::list& params) {
   rowsAffected_ = 0;
+  rowsFetched_ = 0;
 
   bindingInput_.setup(pStatement_);
   bindingInput_.init_binding(params);
 
   if (has_result()) {
-    complete_ = true;
+    // Execute the first row of parameters now,
+    // so that dbHasCompleted() is FALSE until the results are fetched.
+    // step() executes the remaining rows.
+    if (bindingInput_.bind_next_row()) {
+      execute();
+    } else {
+      complete_ = true;
+    }
   } else {
     while (bindingInput_.bind_next_row()) {
       execute();
