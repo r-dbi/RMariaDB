@@ -1,11 +1,12 @@
 #' @name mariadb-quoting
 #' @usage NULL
 dbQuoteIdentifier_MariaDBConnection_Id <- function(conn, x, ...) {
-  if (length(x@name) >= 3 && any(x@name[[length(x@name) - 2]] != "def")) {
-    stop('If a "catalog" component is supplied in `Id()`, it must be equal to "def" everywhere.', call. = FALSE)
+  unqouted_name <- x@name
+  if (length(unqouted_name) == 3 && unqouted_name[[1]] == "def") {
+    unqouted_name <- unqouted_name[-1]
   }
-  ids <- lapply(unname(x@name), function(x) dbQuoteIdentifier(conn, x))
-  SQL(do.call(paste, c(ids, list(sep = "."))))
+
+  SQL(paste0(dbQuoteIdentifier(conn, unqouted_name), collapse = "."))
 }
 
 #' @rdname mariadb-quoting

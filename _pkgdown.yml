@@ -1,8 +1,8 @@
 url: https://rmariadb.r-dbi.org
 
 template:
-  params:
-    bootswatch: flatly # https://bootswatch.com/flatly/
+  package: dbitemplate
+  bootstrap: 5
 
 home:
   links:

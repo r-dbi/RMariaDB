@@ -10,7 +10,7 @@ cpp11::external_pointer<DbConnectionPtr> connection_create(
   unsigned int port,
   const cpp11::sexp& unix_socket,
   unsigned long client_flag,
-  const cpp11::sexp& groups,
+  const cpp11::sexp& group,
   const cpp11::sexp& default_file,
   const cpp11::sexp& ssl_key,
   const cpp11::sexp& ssl_cert,
@@ -20,13 +20,25 @@ cpp11::external_pointer<DbConnectionPtr> connection_create(
   int timeout,
   bool reconnect
 ) {
-  LOG_VERBOSE;
-
   DbConnection* pConnPtr = new DbConnection;
   try {
     pConnPtr->connect(
-      host, user, password, db, port, unix_socket, client_flag, groups, default_file,
-      ssl_key, ssl_cert, ssl_ca, ssl_capath, ssl_cipher, timeout, reconnect
+      host,
+      user,
+      password,
+      db,
+      port,
+      unix_socket,
+      client_flag,
+      group,
+      default_file,
+      ssl_key,
+      ssl_cert,
+      ssl_ca,
+      ssl_capath,
+      ssl_cipher,
+      timeout,
+      reconnect
     );
   } catch (...) {
     delete pConnPtr;
@@ -79,7 +91,9 @@ cpp11::strings connection_quote_string(DbConnection* con, cpp11::strings xs) {
 // Transactions
 
 [[cpp11::register]]
-void connection_begin_transaction(cpp11::external_pointer<DbConnectionPtr> con) {
+void connection_begin_transaction(
+  cpp11::external_pointer<DbConnectionPtr> con
+) {
   (*con)->begin_transaction();
 }
 

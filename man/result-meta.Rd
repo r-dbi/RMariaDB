@@ -23,9 +23,10 @@
 \S4method{dbHasCompleted}{MariaDBResult}(res, ...)
 }
 \arguments{
-\item{res}{An object of class \linkS4class{MariaDBResult}}
+\item{res}{An object of class \link[=MariaDBResult-class]{MariaDBResult}}
 
-\item{...}{Ignored. Needed for compatibility with generic}
+\item{...}{Ignored.
+Needed for compatibility with generic}
 }
 \description{
 See documentation of generics for more details.
