@@ -1,4 +1,4 @@
-test_that("dbBind() binds non-finite and out-of-range times as NULL (#613)", {
+test_that("dbBind() fails on times that can't be represented (#613)", {
   skip_on_cran()
   con <- tryCatch(
     mariadb_default(timezone = "UTC"),
@@ -8,31 +8,45 @@ test_that("dbBind() binds non-finite and out-of-range times as NULL (#613)", {
 
   dbExecute(
     con,
-    "CREATE TEMPORARY TABLE bind_nonfinite (i INTEGER, ts DATETIME(6), tm TIME(6), d DATE)"
+    "CREATE TEMPORARY TABLE bind_out_of_range (ts DATETIME(6), tm TIME(6), d DATE)"
   )
 
-  ts <- .POSIXct(c(Inf, -Inf, 1e13, -1e13, 0), tz = "UTC")
-  tm <- hms::hms(c(Inf, -Inf, 1e13, -1e13, 0))
-  d <- as.Date(c(Inf, -Inf, 1e13, -1e13, 0))
-  expect_warning(
+  expect_error(
     dbExecute(
       con,
-      "INSERT INTO bind_nonfinite VALUES (?, ?, ?, ?)",
-      params = list(1:5, ts, tm, d)
+      "INSERT INTO bind_out_of_range VALUES (?, ?, ?)",
+      params = list(
+        .POSIXct(c(1e13, -1e13, 0), tz = "UTC"),
+        hms::hms(c(1e13, 0, 0)),
+        as.Date(c(0, 0, 0))
+      )
     ),
-    "6 time value"
+    "Can't represent 3 time value.* #1, #2"
+  )
+  expect_error(
+    dbExecute(
+      con,
+      "INSERT INTO bind_out_of_range VALUES (?, ?, ?)",
+      params = list(.POSIXct(0, tz = "UTC"), hms::hms(0), as.Date(1e13))
+    ),
+    "Can't represent 1 time value.* #3"
   )
 
-  res <- dbGetQuery(
-    con,
-    paste(
-      "SELECT CAST(ts AS CHAR) AS ts, CAST(tm AS CHAR) AS tm, CAST(d AS CHAR) AS d",
-      "FROM bind_nonfinite ORDER BY i"
-    )
+  res <- dbGetQuery(con, "SELECT COUNT(*) AS n FROM bind_out_of_range")
+  expect_equal(as.integer(res$n), 0L)
+})
+
+test_that("sqlData() fails on times that can't be represented (#613)", {
+  skip_on_cran()
+  con <- tryCatch(
+    mariadb_default(timezone = "UTC"),
+    error = function(e) skip("No default MariaDB database")
   )
-  expect_equal(res$ts, c(NA, NA, NA, NA, "1970-01-01 00:00:00.000000"))
-  expect_equal(res$tm, c(NA, NA, NA, NA, "00:00:00.000000"))
-  expect_equal(res$d, c(NA, NA, NA, NA, "1970-01-01"))
+  on.exit(dbDisconnect(con))
+
+  df <- data.frame(i = 1:2)
+  df$ts <- .POSIXct(c(1e13, 0), tz = "UTC")
+  expect_error(sqlData(con, df), "Can't represent 1 time value.* `ts`")
 })
 
 test_that("dbBind() binds non-finite times as NULL without a warning (#613)", {
@@ -76,13 +90,19 @@ test_that("dbBind() uses seconds for the difftime threshold (#613)", {
   on.exit(dbDisconnect(con))
 
   dbExecute(con, "CREATE TEMPORARY TABLE bind_mins (i INTEGER, tm TIME(6))")
-  tm <- as.difftime(c(1, 1e12, Inf), units = "mins")
-  expect_warning(
-    dbExecute(con, "INSERT INTO bind_mins VALUES (?, ?)", params = list(1:3, tm)),
-    "1 time value"
-  )
+  tm <- as.difftime(c(1, Inf), units = "mins")
+  dbExecute(con, "INSERT INTO bind_mins VALUES (?, ?)", params = list(1:2, tm))
   res <- dbGetQuery(con, "SELECT CAST(tm AS CHAR) AS tm FROM bind_mins ORDER BY i")
-  expect_equal(res$tm, c("00:01:00.000000", NA, NA))
+  expect_equal(res$tm, c("00:01:00.000000", NA))
+
+  expect_error(
+    dbExecute(
+      con,
+      "INSERT INTO bind_mins VALUES (?, ?)",
+      params = list(3L, as.difftime(1e12, units = "mins"))
+    ),
+    "Can't represent 1 time value"
+  )
 })
 
 infile_connection <- function() {
@@ -103,17 +123,16 @@ test_that("dbWriteTable() with load_data_local_infile writes non-finite times as
   con <- infile_connection()
   on.exit(dbDisconnect(con))
 
-  df <- data.frame(i = 1:5)
-  df$ts <- .POSIXct(c(Inf, -Inf, 1e13, -1e13, 0), tz = "UTC")
-  df$tm <- hms::hms(c(Inf, -Inf, 1e13, -1e13, 0))
-  df$d <- as.Date(c(Inf, -Inf, 1e13, -1e13, 0))
-  df$dt <- as.difftime(c(Inf, -Inf, 1e12, -1e12, 1), units = "mins")
+  df <- data.frame(i = 1:3)
+  df$ts <- .POSIXct(c(Inf, -Inf, 0), tz = "UTC")
+  df$tm <- hms::hms(c(Inf, -Inf, 0))
+  df$d <- as.Date(c(Inf, -Inf, 0))
+  df$dt <- as.difftime(c(Inf, -Inf, 1), units = "mins")
 
-  expect_warning(
+  expect_no_warning(
     dbWriteTable(con, "bind_infile_write", df, temporary = TRUE, field.types = c(
       i = "INTEGER", ts = "DATETIME(6)", tm = "TIME(6)", d = "DATE", dt = "TIME(6)"
-    )),
-    "8 time value"
+    ))
   )
 
   res <- dbGetQuery(
@@ -124,13 +143,32 @@ test_that("dbWriteTable() with load_data_local_infile writes non-finite times as
       "FROM bind_infile_write ORDER BY i"
     )
   )
-  expect_equal(res$ts, c(NA, NA, NA, NA, "1970-01-01 00:00:00.000000"))
-  expect_equal(res$tm, c(NA, NA, NA, NA, "00:00:00.000000"))
-  expect_equal(res$d, c(NA, NA, NA, NA, "1970-01-01"))
-  expect_equal(res$dt, c(NA, NA, NA, NA, "00:01:00.000000"))
+  expect_equal(res$ts, c(NA, NA, "1970-01-01 00:00:00.000000"))
+  expect_equal(res$tm, c(NA, NA, "00:00:00.000000"))
+  expect_equal(res$d, c(NA, NA, "1970-01-01"))
+  expect_equal(res$dt, c(NA, NA, "00:01:00.000000"))
 })
 
-test_that("dbAppendTable() with load_data_local_infile writes non-finite times as NULL (#613)", {
+test_that("dbWriteTable() with load_data_local_infile fails on times that can't be represented (#613)", {
+  skip_on_cran()
+  con <- infile_connection()
+  on.exit(dbDisconnect(con))
+
+  df <- data.frame(i = 1:2)
+  df$ts <- .POSIXct(c(1e13, 0), tz = "UTC")
+  df$tm <- hms::hms(c(-1e13, 0))
+  df$d <- as.Date(c(1e13, 0))
+  df$dt <- as.difftime(c(1e12, 1), units = "mins")
+
+  expect_error(
+    dbWriteTable(con, "bind_infile_fail", df, temporary = TRUE, field.types = c(
+      i = "INTEGER", ts = "DATETIME(6)", tm = "TIME(6)", d = "DATE", dt = "TIME(6)"
+    )),
+    "Can't represent 4 time value.* `ts`, `tm`, `d`, `dt`"
+  )
+})
+
+test_that("dbAppendTable() with load_data_local_infile fails on times that can't be represented (#613)", {
   skip_on_cran()
   con <- infile_connection()
   on.exit(dbDisconnect(con))
@@ -143,18 +181,13 @@ test_that("dbAppendTable() with load_data_local_infile writes non-finite times a
   df$ts <- .POSIXct(c(Inf, 1e13, 0), tz = "UTC")
   df$tm <- hms::hms(c(-Inf, 1e13, 0))
   df$d <- as.Date(c(Inf, 1e13, 0))
-  expect_warning(dbAppendTable(con, "bind_infile_append", df), "3 time value")
-
-  res <- dbGetQuery(
-    con,
-    paste(
-      "SELECT CAST(ts AS CHAR) AS ts, CAST(tm AS CHAR) AS tm, CAST(d AS CHAR) AS d",
-      "FROM bind_infile_append ORDER BY i"
-    )
+  expect_error(
+    dbAppendTable(con, "bind_infile_append", df),
+    "Can't represent 3 time value.* `ts`, `tm`, `d`"
   )
-  expect_equal(res$ts, c(NA, NA, "1970-01-01 00:00:00.000000"))
-  expect_equal(res$tm, c(NA, NA, "00:00:00.000000"))
-  expect_equal(res$d, c(NA, NA, "1970-01-01"))
+
+  res <- dbGetQuery(con, "SELECT COUNT(*) AS n FROM bind_infile_append")
+  expect_equal(as.integer(res$n), 0L)
 })
 
 test_that("dbWriteTable() with load_data_local_infile handles POSIXlt non-finite times (#613)", {
@@ -165,11 +198,10 @@ test_that("dbWriteTable() with load_data_local_infile handles POSIXlt non-finite
   df <- data.frame(i = 1:2)
   df$ts <- as.POSIXlt(.POSIXct(c(Inf, 0), tz = "UTC"))
 
-  expect_warning(
+  expect_no_warning(
     dbWriteTable(con, "bind_infile_lt", df, temporary = TRUE, field.types = c(
       i = "INTEGER", ts = "DATETIME(6)"
-    )),
-    NA
+    ))
   )
   res <- dbGetQuery(con, "SELECT CAST(ts AS CHAR) AS ts FROM bind_infile_lt ORDER BY i")
   expect_equal(res$ts, c(NA, "1970-01-01 00:00:00.000000"))

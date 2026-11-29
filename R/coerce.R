@@ -6,7 +6,7 @@ sql_data <- function(value, conn, row.names = FALSE, warn = FALSE) {
   value <- string_to_utf8(value)
   value <- difftime_to_hms(value)
   value <- posixlt_to_posixct(value, conn@timezone)
-  value <- time_to_finite(value, warn = warn)
+  value <- time_to_finite(value)
   value <- numeric_to_finite(value)
   value <- date_to_double(value)
   value
@@ -70,12 +70,15 @@ numeric_to_finite <- function(value) {
 
 # The binding counts microseconds in a 64-bit integer,
 # so larger values cannot be represented (#613).
+# Infinite values become NULL, like non-finite numbers in numeric_to_finite(),
+# finite values beyond the range are an error.
 max_time_seconds <- 9.2e12
 
-time_to_finite <- function(value, warn = FALSE) {
+time_to_finite <- function(value) {
   is_time <- vlapply(value, inherits, c("POSIXct", "POSIXlt", "difftime", "Date"))
-  n_out_of_range <- 0L
-  value[is_time] <- lapply(value[is_time], function(x) {
+  n_out_of_range <- integer(length(value))
+  for (i in which(is_time)) {
+    x <- value[[i]]
     if (inherits(x, "POSIXlt")) {
       x <- as.POSIXct(x)
     }
@@ -86,15 +89,21 @@ time_to_finite <- function(value, warn = FALSE) {
     } else {
       as.numeric(x)
     }
-    out_of_range <- is.finite(seconds) & abs(seconds) > max_time_seconds
-    n_out_of_range <<- n_out_of_range + sum(out_of_range)
-    x[!is.finite(x) | out_of_range] <- NA
-    x
-  })
-  if (warn && n_out_of_range > 0) {
-    warning(
-      n_out_of_range,
-      " time value(s) out of range converted to NULL",
+    n_out_of_range[[i]] <- sum(is.finite(seconds) & abs(seconds) > max_time_seconds)
+    x[!is.finite(x)] <- NA
+    value[[i]] <- x
+  }
+  if (any(n_out_of_range > 0)) {
+    bad <- which(n_out_of_range > 0)
+    labels <- names(value)[bad]
+    if (is.null(labels)) {
+      labels <- rep("", length(bad))
+    }
+    labels <- ifelse(nzchar(labels), paste0("`", labels, "`"), paste0("#", bad))
+    stop(
+      "Can't represent ", sum(n_out_of_range), " time value(s) in column(s) ",
+      paste(labels, collapse = ", "),
+      ": the absolute value must not exceed ", format(max_time_seconds), " seconds.",
       call. = FALSE
     )
   }

@@ -115,7 +115,7 @@ csv_quote <- function(x, warn_factor, conn) {
   old <- options(digits.secs = 6)
   on.exit(options(old))
 
-  x <- time_to_finite(x, warn = TRUE)
+  x <- time_to_finite(x)
   x[] <- lapply(x, csv_quote_one, conn)
   factor_to_string(x, warn = warn_factor)
 }
