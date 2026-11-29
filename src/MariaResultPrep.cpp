@@ -372,10 +372,13 @@ void MariaResultPrep::update_metadata(bool first_set) {
     }
     if (is_null_column(fields[i])) {
       if (first_set) {
-        types[i] =
-          null_string_param
-            ? MY_STR
-            : variable_type_from_field_type(MYSQL_TYPE_NULL, false, false, false);
+        types[i] = null_string_param ? MY_STR
+                                     : variable_type_from_field_type(
+                                         MYSQL_TYPE_NULL,
+                                         false,
+                                         false,
+                                         false
+                                       );
       }
       continue;
     }
