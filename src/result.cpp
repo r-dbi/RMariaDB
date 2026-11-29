@@ -18,6 +18,9 @@ cpp11::external_pointer<DbResult> result_create(
 // TODO: figure out what is release in RSQLite
 [[cpp11::register]]
 void result_release(cpp11::external_pointer<DbResult> res) {
+  if (res.get() != NULL) {
+    res->check_not_busy();
+  }
   res.reset();
 }
 
