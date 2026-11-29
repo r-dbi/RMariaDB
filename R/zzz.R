@@ -1,20 +1,17 @@
 .onLoad <- function(libname, pkgname) {
   driver_init()
-  toplevel_callback$id <- addTaskCallback(
-    raise_toplevel_warnings,
-    name = "RMariaDB_toplevel_warnings"
-  )
+  # Registered by name: positions shift when other packages add or remove callbacks
+  suppressWarnings(removeTaskCallback(toplevel_callback_name))
+  addTaskCallback(raise_toplevel_warnings, name = toplevel_callback_name)
 }
 
 .onUnload <- function(libname, pkgname) {
-  if (!is.null(toplevel_callback$id)) {
-    removeTaskCallback(toplevel_callback$id)
-    toplevel_callback$id <- NULL
-  }
+  raise_toplevel_warnings()
+  suppressWarnings(removeTaskCallback(toplevel_callback_name))
   driver_done()
 }
 
-toplevel_callback <- new.env(parent = emptyenv())
+toplevel_callback_name <- "RMariaDB_toplevel_warnings"
 
 # Signals the warnings that destructors queued during garbage collection,
 # such as for a connection that was never disconnected.

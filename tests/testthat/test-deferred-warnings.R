@@ -146,3 +146,36 @@ test_that("a leaked connection warns at top level, not in an unrelated call", {
   expect_warning(raise_toplevel_warnings(), leak_msg, fixed = TRUE)
   expect_length(take_toplevel_warnings(), 0)
 })
+
+test_that(".onLoad() registers exactly one task callback", {
+  name <- "RMariaDB_toplevel_warnings"
+  on_load <- get(".onLoad", asNamespace("RMariaDB"))
+  addTaskCallback(function(...) TRUE, name = "RMariaDB_test_dummy")
+  on.exit(removeTaskCallback("RMariaDB_test_dummy"), add = TRUE)
+
+  on_load("", "RMariaDB")
+  on_load("", "RMariaDB")
+
+  names <- getTaskCallbackNames()
+  expect_equal(sum(names == name), 1L)
+  expect_true("RMariaDB_test_dummy" %in% names)
+})
+
+test_that("dbConnect() raises queued leak warnings even without returning to top level", {
+  leak_msg <- "call dbDisconnect() when finished working with a connection"
+  invisible(gc())
+  suppressWarnings(raise_toplevel_warnings())
+
+  local({
+    leaked <- mariadbDefault()
+    NULL
+  })
+  invisible(gc())
+
+  f <- function() {
+    expect_warning(conn <- mariadbDefault(), leak_msg, fixed = TRUE)
+    dbDisconnect(conn)
+  }
+  f()
+  expect_length(take_toplevel_warnings(), 0)
+})
