@@ -699,8 +699,9 @@ cpp11::list uint64_to_integer64_(SEXP x) {
     }
     memcpy(&p[i], &value, sizeof(value));
   }
-  return cpp11::writable::list({ "value"_nm = out,
-                                 "n_overflow"_nm = n_overflow });
+  return cpp11::writable::list(
+    { "value"_nm = out, "n_overflow"_nm = n_overflow }
+  );
 }
 
 // Helpers for tests -----------------------------------------------------------
