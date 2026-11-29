@@ -74,9 +74,9 @@ public:
   }
   // The value_length() bytes of the value,
   // fetched from the client library on each call.
-  // The pointer is valid until the next value_bytes() on the same column or the next fetch,
-  // and may be NULL for an empty value.
-  // Strings are not NUL-terminated.
+  // The pointer is valid until the next value_bytes() on the same column or the
+  // next fetch, and may be NULL for an empty value. Strings are not
+  // NUL-terminated.
   const unsigned char* value_bytes(int j);
 
 private:
