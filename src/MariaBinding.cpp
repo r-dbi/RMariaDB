@@ -170,6 +170,16 @@ bool MariaBinding::bind_next_row() {
   return true;
 }
 
+// Whether the row bound last has a NULL character or blob parameter
+bool MariaBinding::has_null_string() const {
+  for (size_t j = 0; j < is_null.size(); ++j) {
+    if (is_null[j] && (types[j] == MY_STR || types[j] == MY_RAW)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 void MariaBinding::binding_update(int j, enum_field_types type, int size) {
   bindings[j].buffer_length = size;
   bindings[j].buffer_type = type;
