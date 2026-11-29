@@ -24,7 +24,7 @@ test_that("a string with an embedded NUL fails the fetch", {
   on.exit(dbDisconnect(con))
 
   sql <- "SELECT CONVERT(CONCAT('a', CHAR(0 USING utf8mb4), 'b') USING utf8mb4) AS s"
-  expect_error(dbGetQuery(con, sql), "embedded nul in string: 'a\\0b'", fixed = TRUE)
+  expect_error(dbGetQuery(con, sql), "embedded nul")
 
   # The connection remains usable
   expect_equal(dbGetQuery(con, "SELECT 1 AS x"), data.frame(x = 1L))

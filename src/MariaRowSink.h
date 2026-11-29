@@ -32,7 +32,8 @@ struct MariaFieldInfo {
 //
 // A sink may throw a C++ exception, but must not longjmp past C++ objects:
 // call R through cpp11 or cpp11::unwind_protect().
-// MariaChunkSink calls no R API while appending.
+// MariaChunkSink calls R only through cpp11::safe,
+// to raise R's embedded-NUL error, and never longjmps.
 // After a throw, the caller of fetch_into() discards the sink.
 // The client library has fetched the row
 // before append() runs, so if append() throws, that row counts as fetched and
