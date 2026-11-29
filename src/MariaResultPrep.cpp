@@ -8,9 +8,16 @@
 #include <mysqld_error.h>
 #include "MariaResult.h"
 
+// MariaDB 10 and later report a version of 100000 or more, MySQL stays below.
+// The version string alone can be rewritten, for instance by a proxy.
 static bool is_mariadb_server(MYSQL* conn) {
+  if (mysql_get_server_version(conn) >= 100000) {
+    return true;
+  }
   std::string info(mysql_get_server_info(conn));
-  std::transform(info.begin(), info.end(), info.begin(), ::tolower);
+  std::transform(info.begin(), info.end(), info.begin(), [](unsigned char c) {
+    return static_cast<char>(std::tolower(c));
+  });
   return info.find("mariadb") != std::string::npos;
 }
 
@@ -20,12 +27,19 @@ static bool is_string_field(const MYSQL_FIELD& field) {
          field.type == MYSQL_TYPE_VARCHAR;
 }
 
+// A column of a real table has an origin table, an expression or a placeholder
+// has none.
+static bool is_table_column(const MYSQL_FIELD& field) {
+  return field.org_table != NULL && field.org_table[0] != '\0';
+}
+
 // See update_metadata()
 static bool is_unknown_type(const MYSQL_FIELD& field, bool mysql_server) {
   if (field.type == MYSQL_TYPE_NULL) {
     return true;
   }
-  return mysql_server && is_string_field(field) && field.charsetnr != 63;
+  return mysql_server && is_string_field(field) && field.charsetnr != 63 &&
+         !is_table_column(field);
 }
 
 MariaResultPrep::MariaResultPrep(

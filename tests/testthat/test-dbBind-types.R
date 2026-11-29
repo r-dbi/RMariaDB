@@ -231,3 +231,29 @@ test_that("a NULL column stays integer with an NA integer parameter (#604)", {
     expect_identical(out$y, NA_character_)
   }
 })
+
+test_that("string columns of a table stay character with parameters (#604)", {
+  con <- mariadbDefault()
+  on.exit(dbDisconnect(con))
+
+  dbExecute(
+    con,
+    paste(
+      "CREATE TEMPORARY TABLE test_bind_604_str",
+      "(id INTEGER, v VARCHAR(10), t TEXT, e ENUM('a', 'b'))"
+    )
+  )
+  dbExecute(
+    con,
+    "INSERT INTO test_bind_604_str VALUES (1, 'x', 'y', 'a'), (2, NULL, NULL, NULL)"
+  )
+
+  out <- dbGetQuery(
+    con,
+    "SELECT v, t, e FROM test_bind_604_str WHERE id = ?",
+    params = list(c(2L, 1L, 3L))
+  )
+  expect_identical(out$v, c(NA, "x"))
+  expect_identical(out$t, c(NA, "y"))
+  expect_identical(out$e, c(NA, "a"))
+})
