@@ -24,6 +24,7 @@ DbResult::~DbResult() {
 // Publics /////////////////////////////////////////////////////////////////////
 
 bool DbResult::complete() const {
+  check_connection();
   return (impl == NULL) || impl->complete();
 }
 
@@ -32,19 +33,27 @@ bool DbResult::is_active() const {
 }
 
 int DbResult::n_rows_fetched() {
+  check_connection();
   return impl->n_rows_fetched();
 }
 
 int DbResult::n_rows_affected() {
+  check_connection();
   return impl->n_rows_affected();
 }
 
 void DbResult::bind(const cpp11::list& params) {
+  check_connection();
+  if (!is_active()) {
+    cpp11::stop("Inactive result set");
+  }
+
   validate_params(params);
   impl->bind(params);
 }
 
 cpp11::list DbResult::fetch(const int n_max, MariaBigint bigint) {
+  check_connection();
   if (!is_active()) {
     cpp11::stop("Inactive result set");
   }
@@ -55,6 +64,7 @@ cpp11::list DbResult::fetch(const int n_max, MariaBigint bigint) {
 cpp11::list DbResult::get_column_info(MariaBigint bigint) {
   // Memory leak if cpp11::writable::list is returned?
   // https://github.com/r-dbi/RMariaDB/issues/309
+  check_connection();
   cpp11::writable::list out = impl->get_column_info(bigint);
 
   out.attr("row.names") =
@@ -72,6 +82,14 @@ void DbResult::close() {
 }
 
 // Privates ///////////////////////////////////////////////////////////////////
+
+void DbResult::check_connection() const {
+  // DbConnection::disconnect() has closed this result already,
+  // its state must not be used any more.
+  if (!pConn_->is_valid()) {
+    cpp11::stop("The connection of this result has been closed.");
+  }
+}
 
 void DbResult::validate_params(const cpp11::list& params) const {
   if (params.size() != 0) {
