@@ -18,7 +18,7 @@ RMariaDB aims to:
 
 - implement the [DBI specification](https://dbi.r-dbi.org/articles/spec.html) for MariaDB and MySQL,
   and to keep proving it by running the `DBItest` suite as part of its own tests
-- serve as a replacement for the old RMySQL package
+- take over from RMySQL as the R interface to MySQL and MariaDB
 - speak to both MariaDB and MySQL servers, which differ in SQL dialect and in other details
 - map MariaDB types to R types that do not lose information:
   64-bit integers via `bit64`, binary columns via `blob`, and date-time columns with an explicit connection time zone
