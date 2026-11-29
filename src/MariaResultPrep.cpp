@@ -338,8 +338,9 @@ void MariaResultPrep::cache_metadata() {
 //
 // If the metadata appears only after an execution,
 // as for some statements without metadata at prepare time,
-// the first call caches the names and types of all columns
-// and sets up the output binding.
+// the first call caches the names and types of all columns,
+// treats the placeholder columns as for a first parameter set,
+// and then sets up the output binding once.
 // The column info for the chunks follows the types,
 // and is changed only for the first parameter set,
 // so that a chunk never mixes types.
@@ -356,19 +357,25 @@ void MariaResultPrep::update_metadata(bool first_set) {
   if (!has_result()) {
     return;
   }
-  if (!output_ready_) {
+  bool fresh = !output_ready_;
+  if (fresh) {
     cache_metadata();
-    bindingOutput_.setup(pStatement_, types_);
     output_ready_ = true;
-    return;
+    first_set = true;
   }
   if (std::find(unknown_types_.begin(), unknown_types_.end(), true) ==
       unknown_types_.end()) {
+    if (fresh) {
+      bindingOutput_.setup(pStatement_, types_);
+    }
     return;
   }
 
   MYSQL_RES* spec = mysql_stmt_result_metadata(pStatement_);
   if (spec == NULL) {
+    if (fresh) {
+      bindingOutput_.setup(pStatement_, types_);
+    }
     return;
   }
   if (static_cast<int>(mysql_num_fields(spec)) != nCols_) {
@@ -439,7 +446,7 @@ void MariaResultPrep::update_metadata(bool first_set) {
     }
   }
 
-  if (types != types_) {
+  if (fresh || types != types_) {
     types_ = types;
     bindingOutput_.setup(pStatement_, types_);
   }
