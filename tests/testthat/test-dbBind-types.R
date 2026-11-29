@@ -179,42 +179,74 @@ test_that("columns with a known type keep it after dbBind() (#604)", {
   expect_identical(out$dt, as.Date(c(NA, "2024-03-15")))
 })
 
-test_that("an NA in an expression over a parameter is not a type change (#604, #638)", {
+test_that("expressions over a parameter keep their type at prepare time (#604, #638)", {
   con <- mariadbDefault()
   on.exit(dbDisconnect(con))
 
+  # Only columns that are just a placeholder follow the parameter.
   # A NULL parameter can give an expression another type than a value,
-  # with a MariaDB server INT instead of BIGINT for `? + 1`.
-  # The values are compared as numbers:
-  # a MariaDB server types `? + 1` as DOUBLE if the first set has an NA,
-  # as BIGINT otherwise, and a MySQL server always as BIGINT.
-  expect_equal(
-    as.numeric(dbGetQuery(con, "SELECT ? + 1 AS x", params = list(c(NA, 1L)))$x),
-    c(NA, 2)
-  )
-  expect_equal(
-    as.numeric(dbGetQuery(con, "SELECT ? + 1 AS x", params = list(c(1L, NA)))$x),
-    c(2, NA)
-  )
-  expect_equal(
-    as.numeric(dbGetQuery(con, "SELECT ? + 1 AS x", params = list(1:2))$x),
-    c(2, 3)
-  )
-  expect_equal(
-    as.numeric(dbGetQuery(con, "SELECT ABS(?) AS x", params = list(c(-1L, NA)))$x),
-    c(1, NA)
-  )
-  expect_identical(
-    dbGetQuery(con, "SELECT UPPER(?) AS x", params = list(c("ab", NA)))$x,
-    c("AB", NA)
-  )
-  # A MariaDB server types UPPER(?) as a blob at prepare time,
-  # which the column keeps if the first set has an NA
-  out <- dbGetQuery(con, "SELECT UPPER(?) AS x", params = list(c(NA, "ab")))$x
-  if (inherits(out, "blob")) {
-    out <- vapply(out, function(x) if (is.null(x)) NA_character_ else rawToChar(x), "")
+  # with a MariaDB server INT instead of BIGINT for `? + 1`,
+  # which therefore must not change the type of the column.
+  q <- function(sql, ...) dbGetQuery(con, sql, params = list(...))
+  v <- dbGetQuery(con, "SELECT VERSION() AS v")$v
+  mariadb <- grepl("mariadb", v, ignore.case = TRUE)
+
+  # A MariaDB server types `? + 1` and `ABS(?)` as DOUBLE at prepare time,
+  # a MySQL server `? + 1` as BIGINT
+  num <- if (mariadb) identity else as.numeric
+  expect_identical(num(q("SELECT ? + 1 AS x", 1:2)$x), c(2, 3))
+  expect_identical(num(q("SELECT ? + 1 AS x", c(1L, NA))$x), c(2, NA))
+  expect_identical(num(q("SELECT ? + 1 AS x", c(NA, 1L))$x), c(NA, 2))
+  expect_identical(q("SELECT ABS(?) AS x", c(-1L, NA))$x, c(1, NA))
+  expect_identical(q("SELECT ABS(?) AS x", c(NA, -1L))$x, c(NA, 1))
+
+  expect_identical(q("SELECT CONCAT(?, 'x') AS x", c(NA, "a"))$x, c(NA, "ax"))
+  expect_identical(q("SELECT CONCAT(?, 'x') AS x", c("a", NA))$x, c("ax", NA))
+  expect_identical(q("SELECT COALESCE(?, 'z') AS x", c(NA, "a"))$x, c("z", "a"))
+
+  if (mariadb) {
+    # A MariaDB server types these as a blob and a string at prepare time
+    expect_identical(
+      q("SELECT UPPER(?) AS x", c("ab", NA))$x,
+      blob::blob(charToRaw("AB"), NULL)
+    )
+    expect_identical(
+      q("SELECT UPPER(?) AS x", c(NA, "ab"))$x,
+      blob::blob(NULL, charToRaw("AB"))
+    )
+    expect_identical(
+      q("SELECT DATE_ADD(?, INTERVAL 1 DAY) AS x", as.Date(c(NA, "2024-01-01")))$x,
+      c(NA, "2024-01-02")
+    )
+    expect_identical(
+      q("SELECT DATE_ADD(?, INTERVAL 1 DAY) AS x", as.Date(c("2024-01-01", NA)))$x,
+      c("2024-01-02", NA)
+    )
+
+    # An NA of one parameter doesn't change the type of another column.
+    # (With a MySQL server, a leading NA in a placeholder column is an error,
+    # see the next test.)
+    out <- q("SELECT ? + 1 AS x, ? AS y", 1:2, c(NA, 1))
+    expect_identical(out$x, c(2, 3))
+    expect_identical(out$y, c(NA, 1))
+    out <- q("SELECT UPPER(?) AS s, ? AS n", c("a", "b"), c(NA, 1))
+    expect_identical(out$s, blob::blob(charToRaw("A"), charToRaw("B")))
+    expect_identical(out$n, c(NA, 1))
+  } else {
+    expect_identical(q("SELECT UPPER(?) AS x", c("ab", NA))$x, c("AB", NA))
+    expect_identical(q("SELECT UPPER(?) AS x", c(NA, "ab"))$x, c(NA, "AB"))
+    expect_identical(
+      q("SELECT DATE_ADD(?, INTERVAL 1 DAY) AS x", as.Date(c(NA, "2024-01-01")))$x,
+      as.Date(c(NA, "2024-01-02"))
+    )
+    expect_identical(
+      q("SELECT DATE_ADD(?, INTERVAL 1 DAY) AS x", as.Date(c("2024-01-01", NA)))$x,
+      as.Date(c("2024-01-02", NA))
+    )
   }
-  expect_identical(out, c(NA, "AB"))
+  out <- q("SELECT ? + 1 AS x, ? AS y", 1:2, c(1, NA))
+  expect_identical(num(out$x), c(2, 3))
+  expect_identical(out$y, c(1, NA))
 })
 
 test_that("a leading NA in a placeholder column (#604, #638)", {
