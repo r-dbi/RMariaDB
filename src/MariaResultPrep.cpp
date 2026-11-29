@@ -7,6 +7,7 @@
 #include <mysqld_error.h>
 #include "MariaResult.h"
 #include "DeferredWarnings.h"
+#include "MariaDataFrameSink.h"
 
 MariaResultPrep::MariaResultPrep(
   const DbConnectionPtr& pConn,
@@ -176,45 +177,32 @@ bool MariaResultPrep::fetch_row() {
 }
 
 cpp11::list MariaResultPrep::fetch(int n_max) {
+  MariaDataFrameSink sink(n_max);
+  fetch_into(sink);
+  return sink.get_data();
+}
+
+void MariaResultPrep::fetch_into(MariaRowSink& sink) {
   if (!bound_) {
     cpp11::stop("Query needs to be bound before fetching");
   }
-  if (!has_result()) {
-    if (names_.size() == 0) {
-      defer_warning(
-        "Use dbExecute() instead of dbGetQuery() for statements, and also "
-        "avoid dbFetch()"
-      );
-    }
-    return df_create(types_, names_, 0);
+  if (!has_result() && names_.size() == 0) {
+    defer_warning(
+      "Use dbExecute() instead of dbGetQuery() for statements, and also "
+      "avoid dbFetch()"
+    );
   }
 
-  int n = (n_max < 0) ? 100 : n_max;
-  auto out = df_create(types_, names_, n);
-  if (n == 0) {
-    return out;
+  // bind() has run update_metadata() for the first parameter set,
+  // see MariaRowSink::begin()
+  sink.begin(names_, types_, fields_);
+  if (!has_result()) {
+    return;
   }
 
   int i = 0;
-
-  for (;;) {
-    if (i >= n && n_max > 0) {
-      break;
-    }
-
-    if (!step()) {
-      break;
-    }
-
-    if (i >= n) {
-      n *= 2;
-      out = df_resize(out, n);
-    }
-
-    for (int j = 0; j < nCols_; ++j) {
-      // Rcout << i << "," << j << "\n";
-      bindingOutput_.set_list_value(out[j], i, j);
-    }
+  while (sink.remaining() != 0 && step()) {
+    sink.append(bindingOutput_);
 
     ++i;
     if (i % 1024 == 0) {
@@ -224,15 +212,6 @@ cpp11::list MariaResultPrep::fetch(int n_max) {
       check_open();
     }
   }
-
-  // Trim back to what we actually used
-  if (i < n) {
-    out = df_resize(out, i);
-  }
-  // Set up S3 classes
-  df_s3(out, types_);
-
-  return out;
 }
 
 int MariaResultPrep::n_rows_affected() {
@@ -286,14 +265,26 @@ void MariaResultPrep::throw_error() {
   );
 }
 
+static MariaFieldInfo field_info(const MYSQL_FIELD& field) {
+  MariaFieldInfo info;
+  info.type = field.type;
+  info.flags = field.flags;
+  info.length = field.length;
+  info.decimals = field.decimals;
+  info.charsetnr = field.charsetnr;
+  return info;
+}
+
 void MariaResultPrep::cache_metadata() {
   names_.clear();
   types_.clear();
+  fields_.clear();
   nCols_ = mysql_num_fields(pSpec_);
   MYSQL_FIELD* fields = mysql_fetch_fields(pSpec_);
 
   for (int i = 0; i < nCols_; ++i) {
     names_.push_back(fields[i].name);
+    fields_.push_back(field_info(fields[i]));
 
     bool binary = fields[i].charsetnr == 63;
     bool length1 = fields[i].length == 1;
@@ -367,7 +358,7 @@ void MariaResultPrep::update_metadata(bool first_set) {
 
   // Copy the fields and free the metadata before computing the types,
   // so that an error (or a warning turned error) cannot leak it.
-  // Only the type, flags, charset and length of the copies are used,
+  // Only the numeric members of the copies are used,
   // their string members point into the freed metadata.
   MYSQL_FIELD* spec_fields = mysql_fetch_fields(spec);
   std::vector<MYSQL_FIELD> fields(spec_fields, spec_fields + nCols_);
@@ -380,6 +371,9 @@ void MariaResultPrep::update_metadata(bool first_set) {
   for (int i = 0; i < nCols_; ++i) {
     if (!unknown_types_[i]) {
       continue;
+    }
+    if (first_set) {
+      fields_[i] = field_info(fields[i]);
     }
     if (is_null_column(fields[i])) {
       if (first_set) {
