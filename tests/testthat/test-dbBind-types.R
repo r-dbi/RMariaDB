@@ -133,3 +133,28 @@ test_that("a type change between parameter sets leaves the result usable (#604)"
   dbBind(res, list(1L, 2L, NA_integer_))
   expect_identical(dbFetch(res)$x, 2L)
 })
+
+test_that("an NA integer parameter in the first set keeps a column integer (#604)", {
+  con <- mariadbDefault()
+  on.exit(dbDisconnect(con))
+
+  out <- dbGetQuery(
+    con,
+    "SELECT IF(?, ?, ?) AS x",
+    params = list(c(0L, 1L), c(NA, 5L), c(NA, NA_integer_))
+  )
+  expect_identical(out$x, c(NA, 5L))
+})
+
+test_that("a NULL column stays integer with an NA integer parameter (#604)", {
+  con <- mariadbDefault()
+  on.exit(dbDisconnect(con))
+
+  out <- dbGetQuery(
+    con,
+    "SELECT NULL AS n, ? AS y",
+    params = list(NA_integer_)
+  )
+  expect_identical(out$n, NA_integer_)
+  expect_identical(out$y, NA_integer_)
+})

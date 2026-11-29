@@ -1,6 +1,4 @@
 #include "pch.h"
-
-#include <algorithm>
 #include <math.h>
 #include "MariaBinding.h"
 #include "integer64.h"
@@ -172,9 +170,14 @@ bool MariaBinding::bind_next_row() {
   return true;
 }
 
-// Whether the row bound last has a NULL parameter
-bool MariaBinding::has_null() const {
-  return std::find(is_null.begin(), is_null.end(), true) != is_null.end();
+// Whether the row bound last has a NULL character or blob parameter
+bool MariaBinding::has_null_string() const {
+  for (size_t j = 0; j < is_null.size(); ++j) {
+    if (is_null[j] && (types[j] == MY_STR || types[j] == MY_RAW)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 void MariaBinding::binding_update(int j, enum_field_types type, int size) {

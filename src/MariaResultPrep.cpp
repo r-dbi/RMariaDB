@@ -287,11 +287,12 @@ void MariaResultPrep::cache_metadata() {
 //
 // With some servers, a NULL parameter gives a column of type NULL
 // or a zero-length binary string, whatever the type of the R vector.
-// If the first parameter set has a NULL parameter,
+// If the first parameter set has a NULL character or blob parameter,
 // such a column is read as character,
 // so that NA in the first row of a character parameter
 // keeps the column a string.
-// Otherwise, as for `SELECT NULL`, the column keeps its prepare-time type.
+// Otherwise, as for `SELECT NULL` or an NA integer parameter,
+// the column is read as integer, the type of an all-NULL column.
 //
 // For the first parameter set of a dbBind(),
 // the column types and the output bindings follow the new metadata.
@@ -299,8 +300,10 @@ void MariaResultPrep::cache_metadata() {
 // because their rows are appended to the same data frame by fetch().
 // A column that holds only NULL in a later set is fine,
 // its values are read as NA.
-// Any other change is an error,
-// rather than a silent misreading of the values.
+// Any other change of a placeholder column is an error,
+// rather than a silent misreading of its values.
+// (Columns with a type known at prepare time are converted
+// by the client library as before, without this check.)
 // The error leaves the column types as they were
 // and skips the remaining parameter sets,
 // so that a later dbFetch() returns no rows and a new dbBind() works.
@@ -331,11 +334,18 @@ void MariaResultPrep::update_metadata(bool first_set) {
     cpp11::stop("The number of result columns has changed after binding.");
   }
 
+  // Copy the fields and free the metadata before computing the types,
+  // so that an error (or a warning turned error) cannot leak it.
+  // Only the type, charset and length of the copies are used,
+  // their string members point into the freed metadata.
+  MYSQL_FIELD* spec_fields = mysql_fetch_fields(spec);
+  std::vector<MYSQL_FIELD> fields(spec_fields, spec_fields + nCols_);
+  mysql_free_result(spec);
+
   std::vector<MariaFieldType> types = types_;
-  bool null_param = bindingInput_.has_null();
+  bool null_string_param = bindingInput_.has_null_string();
   int mismatch = -1;
 
-  MYSQL_FIELD* fields = mysql_fetch_fields(spec);
   for (int i = 0; i < nCols_; ++i) {
     if (!unknown_types_[i]) {
       continue;
@@ -343,7 +353,7 @@ void MariaResultPrep::update_metadata(bool first_set) {
     if (is_null_column(fields[i])) {
       if (first_set) {
         types[i] =
-          null_param
+          null_string_param
             ? MY_STR
             : variable_type_from_field_type(MYSQL_TYPE_NULL, false, false);
       }
@@ -357,7 +367,6 @@ void MariaResultPrep::update_metadata(bool first_set) {
       mismatch = i;
     }
   }
-  mysql_free_result(spec);
 
   if (mismatch >= 0) {
     // Skip the remaining parameter sets,
