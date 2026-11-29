@@ -7,7 +7,7 @@ what type the prepare-time and post-execute metadata report for such columns;
 and which plain-C fetch strategies return the correct value.
 
 *When and on what:*
-2026-11-29, GitHub Actions `ubuntu-26.04` (image 20261122.9), gcc 15.2.0, in [run 46290841620](https://github.com/r-dbi/RMariaDB/actions/runs/46290841620).
+2026-11-29, GitHub Actions `ubuntu-26.04` (image 20261122.9.1), gcc 15.2.0, in [run 46290841620](https://github.com/r-dbi/RMariaDB/actions/runs/46290841620).
 Servers: MariaDB 11.8.10 from ankane/setup-mariadb and MySQL 8.4.13 from ankane/setup-mysql.
 Clients: libmysqlclient 8.4.13 from Ubuntu, and libmariadb (Connector/C) 3.4.12 from the MariaDB repository on the MariaDB runner and 3.4.9 from Ubuntu on the MySQL runner.
 
@@ -40,7 +40,8 @@ From `output-MySQL-libmysqlclient.txt`, the same on all four combinations:
 A fresh statement reports DOUBLE for 1.5 and LONGLONG for 42 after execution,
 and VAR_STRING with a text collation for a blob, so a blob parameter is reported as a non-binary string.
 `? + 1` is LONGLONG at prepare time.
-MariaDB reports NULL at prepare time for `?` and `IF(?, ?, ?)`, DOUBLE for `? + 1`, and after execution the type of each parameter, a blob as BLOB.
+MariaDB reports NULL at prepare time for `?` and `IF(?, ?, ?)`, DOUBLE for `? + 1`, and after execution the type of each parameter.
+For `?`, a NULL stays NULL and a blob is BLOB; for `IF(?, ?, ?)`, a NULL is STRING and a blob is TINY_BLOB.
 From `output-MySQL-libmysqlclient.txt` and `output-MariaDB-libmariadb.txt`:
 
 ```
@@ -101,7 +102,7 @@ Each variant prints a detail line per execution, with the value, the reported le
 and one `VERDICT` line.
 Variant b executes `?`, `? + 1` and `IF(?, ?, ?)` with the sets NULL, 1.5, 42, NULL, `'abc'` and a blob, on one reused statement and on a fresh statement per set.
 
-The workflow [`experiment-638.yaml`](/.github/workflows/experiment-638.yaml) runs it on the matrix of server and client.
+The workflow [`workflow.yaml`](workflow.yaml) runs it on the matrix of server and client.
 It installs libmysqlclient with `libmysqlclient-dev`, and unpacks `libmariadb3` and `libmariadb-dev` with `apt-get download` and `dpkg -x`,
 since `libmariadb-dev` conflicts with Ubuntu's `mysql-server` on 26.04.
 The verdicts go to the job summary.
@@ -109,7 +110,7 @@ The `output-*.txt` files beside this page are the program's output in that run, 
 
 ## Replicate
 
-Push to the branch `claude/experiment-638`, changing the workflow or this directory, and read the job summaries.
+Copy [`workflow.yaml`](workflow.yaml) to `.github/workflows/` on a branch, set that branch in its `on: push` trigger, push, and read the job summaries.
 Each job takes under a minute.
 Against a local server, build with either client and run:
 

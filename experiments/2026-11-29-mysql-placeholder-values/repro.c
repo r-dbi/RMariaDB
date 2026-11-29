@@ -104,7 +104,8 @@ static bool matches(const val_t* want, bool is_null, const char* got, unsigned l
 }
 
 static const char* shown(bool is_null, const char* got, unsigned long len) {
-  static char buf[64];
+  /* Up to 24 bytes at 4 characters each as \xNN, two quotes and the terminator. */
+  static char buf[24 * 4 + 3];
   if (is_null) return "NULL";
   if (len > 24) { snprintf(buf, sizeof buf, "<%lu bytes>", len); return buf; }
   size_t o = 0;
@@ -300,7 +301,7 @@ static res_t run_empty(MYSQL_STMT* st, st_state* s, int set, unsigned long bufle
     } else {
       r.len = reported;
       r.val = malloc(reported + 1);
-      memcpy(r.val, s->buf, reported);
+      if (reported > 0) memcpy(r.val, s->buf, reported);
     }
   }
   snprintf(r.note + strlen(r.note), sizeof r.note - strlen(r.note),
@@ -322,6 +323,9 @@ static res_t run_c2(MYSQL_STMT* st, st_state* s, int set) {
     r.ok = false; snprintf(r.note, sizeof r.note, "execute: %s", mysql_stmt_error(st)); return r;
   }
   MYSQL_RES* md = mysql_stmt_result_metadata(st);
+  if (!md) {
+    r.ok = false; snprintf(r.note, sizeof r.note, "result_metadata: %s", mysql_stmt_error(st)); return r;
+  }
   MYSQL_FIELD* f = mysql_fetch_field_direct(md, 0);
   enum enum_field_types t = f->type;
   unsigned int cs = f->charsetnr;
@@ -390,6 +394,9 @@ static res_t run_c3(MYSQL_STMT* st, st_state* s, int set) {
     r.ok = false; snprintf(r.note, sizeof r.note, "store_result: %s", mysql_stmt_error(st)); return r;
   }
   MYSQL_RES* md = mysql_stmt_result_metadata(st);
+  if (!md) {
+    r.ok = false; snprintf(r.note, sizeof r.note, "result_metadata: %s", mysql_stmt_error(st)); return r;
+  }
   MYSQL_FIELD* f = mysql_fetch_field_direct(md, 0);
   unsigned long maxlen = f->max_length;
   enum enum_field_types t = f->type;
@@ -542,11 +549,20 @@ static enum enum_field_types b_execute(MYSQL_STMT* st, const val_t* first, int n
     return (enum enum_field_types)-1;
   }
   MYSQL_RES* md = mysql_stmt_result_metadata(st);
+  if (!md) {
+    snprintf(desc, n, "ERROR(result_metadata: %s)", mysql_stmt_error(st));
+    drain(st);
+    return (enum enum_field_types)-1;
+  }
   MYSQL_FIELD* f = mysql_fetch_field_direct(md, 0);
   enum enum_field_types t = f->type;
   snprintf(desc, n, "%s/cs%u/len%lu/dec%u", type_name(t), f->charsetnr, f->length, f->decimals);
   mysql_free_result(md);
-  mysql_stmt_store_result(st);
+  if (mysql_stmt_store_result(st) != 0) {
+    snprintf(desc, n, "ERROR(store_result: %s)", mysql_stmt_error(st));
+    mysql_stmt_free_result(st);
+    return (enum enum_field_types)-1;
+  }
   drain(st);
   return t;
 }
