@@ -35,8 +35,7 @@ which Connector/C 3.4 and later turn on.
 If verification is off and the server does not support TLS,
 Connector/C falls back to an unencrypted connection.
 \code{CLIENT_SSL_VERIFY_SERVER_CERT} corresponds to \code{ssl.mode = "verify_identity"} with both libraries.
-}
-\details{
+
 By default, the server rejects some built-in functions, such as \code{EXTRACT} and \code{COUNT},
 if a space separates the function name from the opening parenthesis, as in \verb{SELECT EXTRACT (YEAR FROM date_col)}.
 The error is a syntax error (1064).
