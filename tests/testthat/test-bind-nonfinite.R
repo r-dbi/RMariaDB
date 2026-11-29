@@ -292,3 +292,85 @@ test_that("dbWriteTable() with load_data_local_infile handles POSIXlt non-finite
   res <- dbGetQuery(con, "SELECT CAST(ts AS CHAR) AS ts FROM bind_infile_lt ORDER BY i")
   expect_equal(res$ts, c(NA, "1970-01-01 00:00:00.000000"))
 })
+
+test_that("dbBind() fails on infinite numbers", {
+  skip_on_cran()
+  con <- tryCatch(
+    mariadb_default(timezone = "UTC"),
+    error = function(e) skip("No default MariaDB database")
+  )
+  on.exit(dbDisconnect(con))
+
+  dbExecute(con, "CREATE TEMPORARY TABLE bind_num_inf (i INTEGER, x DOUBLE)")
+
+  expect_error(
+    dbExecute(
+      con,
+      "INSERT INTO bind_num_inf VALUES (?, ?)",
+      params = list(1:3, c(Inf, 0, -Inf))
+    ),
+    "Can't represent 2 infinite numeric value.* #2"
+  )
+
+  res <- dbGetQuery(con, "SELECT COUNT(*) AS n FROM bind_num_inf")
+  expect_equal(as.integer(res$n), 0L)
+})
+
+test_that("dbBind() binds NaN and NA numbers as NULL", {
+  skip_on_cran()
+  con <- tryCatch(
+    mariadb_default(timezone = "UTC"),
+    error = function(e) skip("No default MariaDB database")
+  )
+  on.exit(dbDisconnect(con))
+
+  dbExecute(con, "CREATE TEMPORARY TABLE bind_num_na (i INTEGER, x DOUBLE)")
+  dbExecute(
+    con,
+    "INSERT INTO bind_num_na VALUES (?, ?)",
+    params = list(1:3, c(NaN, NA, 1.5))
+  )
+
+  res <- dbGetQuery(con, "SELECT x FROM bind_num_na ORDER BY i")
+  expect_equal(res$x, c(NA, NA, 1.5))
+})
+
+test_that("sqlData() fails on infinite numbers", {
+  skip_on_cran()
+  con <- tryCatch(
+    mariadb_default(timezone = "UTC"),
+    error = function(e) skip("No default MariaDB database")
+  )
+  on.exit(dbDisconnect(con))
+
+  df <- data.frame(i = 1:2, x = c(-Inf, 0))
+  expect_error(sqlData(con, df), "Can't represent 1 infinite numeric value.* `x`")
+})
+
+test_that("dbAppendTable() with load_data_local_infile fails on infinite numbers", {
+  skip_on_cran()
+  con <- infile_connection()
+  on.exit(dbDisconnect(con))
+
+  dbExecute(con, "CREATE TEMPORARY TABLE bind_infile_num (i INTEGER, x DOUBLE, y DOUBLE)")
+  df <- data.frame(i = 1:2, x = c(Inf, 0), y = c(0, -Inf))
+  expect_error(
+    dbAppendTable(con, "bind_infile_num", df),
+    "Can't represent 2 infinite numeric value.* `x`, `y`"
+  )
+
+  res <- dbGetQuery(con, "SELECT COUNT(*) AS n FROM bind_infile_num")
+  expect_equal(as.integer(res$n), 0L)
+})
+
+test_that("dbWriteTable() with load_data_local_infile writes NaN and NA numbers as NULL", {
+  skip_on_cran()
+  con <- infile_connection()
+  on.exit(dbDisconnect(con))
+
+  df <- data.frame(i = 1:3, x = c(NaN, NA, 1.5))
+  dbWriteTable(con, "bind_infile_num_na", df, temporary = TRUE)
+
+  res <- dbGetQuery(con, "SELECT x FROM bind_infile_num_na ORDER BY i")
+  expect_equal(res$x, c(NA, NA, 1.5))
+})
