@@ -86,6 +86,9 @@ void MariaResultPrep::execute() {
 }
 
 void MariaResultPrep::bind(const cpp11::list& params) {
+  // Unbound until the execution below succeeds,
+  // so that a failed rebind does not leave the result out of sync (#614).
+  bound_ = false;
   rowsAffected_ = 0;
   rowsFetched_ = 0;
 
