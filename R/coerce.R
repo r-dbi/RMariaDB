@@ -6,7 +6,7 @@ sql_data <- function(value, conn, row.names = FALSE, warn = FALSE) {
   value <- string_to_utf8(value)
   value <- difftime_to_hms(value)
   value <- posixlt_to_posixct(value, conn@timezone)
-  value <- time_to_finite(value)
+  value <- time_to_finite(value, warn = warn)
   value <- numeric_to_finite(value)
   value <- date_to_double(value)
   value
@@ -72,21 +72,23 @@ numeric_to_finite <- function(value) {
 # so larger values cannot be represented (#613).
 max_time_seconds <- 9.2e12
 
-time_to_finite <- function(value) {
+time_to_finite <- function(value, warn = FALSE) {
   is_time <- vlapply(value, inherits, c("POSIXct", "difftime", "Date"))
   n_out_of_range <- 0L
   value[is_time] <- lapply(value[is_time], function(x) {
-    limit <- if (inherits(x, "Date")) {
-      max_time_seconds / 86400
+    seconds <- if (inherits(x, "Date")) {
+      as.numeric(x) * 86400
+    } else if (inherits(x, "difftime")) {
+      as.numeric(x, units = "secs")
     } else {
-      max_time_seconds
+      as.numeric(x)
     }
-    out_of_range <- is.finite(x) & abs(unclass(x)) > limit
+    out_of_range <- is.finite(seconds) & abs(seconds) > max_time_seconds
     n_out_of_range <<- n_out_of_range + sum(out_of_range)
     x[!is.finite(x) | out_of_range] <- NA
     x
   })
-  if (n_out_of_range > 0) {
+  if (warn && n_out_of_range > 0) {
     warning(
       n_out_of_range,
       " time value(s) out of range converted to NULL",
