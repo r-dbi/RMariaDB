@@ -2,11 +2,12 @@
 
 #include "MariaRow.h"
 #include "MariaTypes.h"
-#include "MariaChunk.h"
 
-#include <cstring>
+MariaRowView::MariaRowView() : pStatement_(NULL), n_(0) {}
 
-MariaRow::MariaRow() : pStatement_(NULL), n_(0) {}
+MariaRowView::~MariaRowView() {}
+
+MariaRow::MariaRow() {}
 
 MariaRow::~MariaRow() {}
 
@@ -73,7 +74,7 @@ void MariaRow::setup(
     lengths_[j] = buffers_[j].size();
     bindings_[j].buffer_length = buffers_[j].size();
     if (bindings_[j].buffer_length > 0) {
-      bindings_[j].buffer = buffers_[j].data();
+      bindings_[j].buffer = &buffers_[j][0];
     } else {
       bindings_[j].buffer = NULL;
     }
@@ -86,60 +87,33 @@ void MariaRow::setup(
   if (mysql_stmt_bind_result(pStatement, &bindings_[0]) != 0) {
     cpp11::stop("Error binding result: %s", mysql_stmt_error(pStatement));
   }
+
+  for (int j = 0; j < n_; ++j) {}
 }
 
-bool MariaRow::is_null(int j) {
-  return nulls_[j] == 1;
+const unsigned char* MariaRowView::value_bytes(int j) {
+  fetch_buffer(j);
+  return buffers_[j].data();
 }
 
-void MariaRow::append_to(MariaChunk& chunk) {
-  for (int j = 0; j < n_; ++j) {
-    if (is_null(j)) {
-      chunk.append_null(j);
-      continue;
-    }
+void MariaRowView::fetch_buffer(int j) {
+  unsigned long length = lengths_[j];
 
-    switch (types_[j]) {
-    case MY_STR:
-    case MY_RAW:
-      {
-        const unsigned long length = lengths_[j];
-        unsigned char* dest = chunk.append_var(j, length);
-        fetch_buffer(j, dest, length);
-        if (types_[j] == MY_STR && memchr(dest, 0, length) != NULL) {
-          // Raise the same "embedded nul" error as before,
-          // at fetch time and not when the column is accessed.
-          cpp11::safe[Rf_mkCharLenCE](
-            reinterpret_cast<const char*>(dest),
-            static_cast<int>(length),
-            CE_UTF8
-          );
-        }
-        break;
-      }
-    default:
-      chunk.append_fixed(j, buffers_[j].data());
-      break;
-    }
-  }
-  chunk.finish_row();
-}
-
-void MariaRow::fetch_buffer(int j, unsigned char* dest, unsigned long length) {
+  buffers_[j].resize(length);
   if (length == 0) {
     return;
   }
 
-  bindings_[j].buffer = dest;
+  bindings_[j].buffer = &buffers_[j][0];  // might have moved
   bindings_[j].buffer_length = length;
 
   int result = mysql_stmt_fetch_column(pStatement_, &bindings_[j], j, 0);
 
-  // Reset buffer length to zero for next row
-  bindings_[j].buffer = NULL;
-  bindings_[j].buffer_length = 0;
-
   if (result != 0) {
     cpp11::stop("Error fetching buffer: %s", mysql_stmt_error(pStatement_));
   }
+
+  // Reset buffer length to zero for next row
+  bindings_[j].buffer = NULL;
+  bindings_[j].buffer_length = 0;
 }

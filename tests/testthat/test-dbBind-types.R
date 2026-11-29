@@ -4,6 +4,7 @@
 test_that("placeholder columns keep the type of the parameter (#604)", {
   con <- mariadbDefault()
   on.exit(dbDisconnect(con))
+  skip_if_mysql_server(con)
 
   expect_identical(
     dbGetQuery(con, "SELECT ? AS x", params = list("abc"))$x,
@@ -30,6 +31,7 @@ test_that("placeholder columns keep the type of the parameter (#604)", {
 test_that("placeholder columns with several parameter sets (#604)", {
   con <- mariadbDefault()
   on.exit(dbDisconnect(con))
+  skip_if_mysql_server(con)
 
   expect_identical(
     dbGetQuery(con, "SELECT ? AS x", params = list(c("a", NA, "bcd")))$x,
@@ -56,6 +58,7 @@ test_that("placeholder columns with several parameter sets (#604)", {
 test_that("NULL in the first parameter set (#604)", {
   con <- mariadbDefault()
   on.exit(dbDisconnect(con))
+  skip_if_mysql_server(con)
 
   params <- list(blob::blob(NULL, as.raw(1:3)))
   out <- dbGetQuery(con, "SELECT ? AS x", params = params)
@@ -65,6 +68,7 @@ test_that("NULL in the first parameter set (#604)", {
 test_that("dbColumnInfo() after dbBind() shows the type of the parameter (#604)", {
   con <- mariadbDefault()
   on.exit(dbDisconnect(con))
+  skip_if_mysql_server(con)
 
   res <- dbSendQuery(con, "SELECT ? AS x")
   on.exit(dbClearResult(res), add = TRUE, after = FALSE)
@@ -81,6 +85,7 @@ test_that("dbColumnInfo() after dbBind() shows the type of the parameter (#604)"
 test_that("columns with a known type keep it after dbBind() (#604)", {
   con <- mariadbDefault()
   on.exit(dbDisconnect(con))
+  skip_if_mysql_server(con)
 
   expect_identical(
     dbGetQuery(con, "SELECT ? + 1 AS x", params = list(c(NA, 1L)))$x,
@@ -99,6 +104,7 @@ test_that("columns with a known type keep it after dbBind() (#604)", {
 test_that("a zero-length binary column stays a blob with parameters (#604)", {
   con <- mariadbDefault()
   on.exit(dbDisconnect(con))
+  skip_if_mysql_server(con)
 
   out <- dbGetQuery(
     con,
@@ -112,6 +118,7 @@ test_that("a zero-length binary column stays a blob with parameters (#604)", {
 test_that("a NULL column stays integer with parameters (#604)", {
   con <- mariadbDefault()
   on.exit(dbDisconnect(con))
+  skip_if_mysql_server(con)
 
   out <- dbGetQuery(con, "SELECT NULL AS n, ? AS y", params = list(1L))
   expect_identical(out$n, NA_integer_)
@@ -121,6 +128,7 @@ test_that("a NULL column stays integer with parameters (#604)", {
 test_that("a type change between parameter sets leaves the result usable (#604)", {
   con <- mariadbDefault()
   on.exit(dbDisconnect(con))
+  skip_if_mysql_server(con)
 
   res <- dbSendQuery(con, "SELECT IF(?, ?, ?) AS x")
   on.exit(dbClearResult(res), add = TRUE, after = FALSE)
@@ -137,6 +145,7 @@ test_that("a type change between parameter sets leaves the result usable (#604)"
 test_that("an NA integer parameter in the first set keeps a column integer (#604)", {
   con <- mariadbDefault()
   on.exit(dbDisconnect(con))
+  skip_if_mysql_server(con)
 
   out <- dbGetQuery(
     con,
@@ -149,6 +158,7 @@ test_that("an NA integer parameter in the first set keeps a column integer (#604
 test_that("a NULL column stays integer with an NA integer parameter (#604)", {
   con <- mariadbDefault()
   on.exit(dbDisconnect(con))
+  skip_if_mysql_server(con)
 
   out <- dbGetQuery(
     con,

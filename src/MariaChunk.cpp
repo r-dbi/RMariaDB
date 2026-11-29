@@ -25,12 +25,18 @@ size_t maria_type_width(MariaFieldType type) {
   throw std::runtime_error("Invalid type");
 }
 
-MariaChunk::MariaChunk(const std::vector<MariaColumnInfo>& info)
-    : columns_(info.size()), n_rows_(0) {
-  for (size_t j = 0; j < info.size(); ++j) {
+MariaChunk::MariaChunk(
+  const std::vector<std::string>& names,
+  const std::vector<MariaFieldType>& types,
+  const std::vector<MariaFieldInfo>& fields
+)
+    : columns_(types.size()), n_rows_(0) {
+  for (size_t j = 0; j < types.size(); ++j) {
     Column& col = columns_[j];
-    col.info = info[j];
-    col.width = maria_type_width(info[j].type);
+    col.info.name = names[j];
+    col.info.type = types[j];
+    col.info.field = j < fields.size() ? fields[j] : MariaFieldInfo();
+    col.width = maria_type_width(types[j]);
     if (col.width == 0) {
       col.offsets.push_back(0);
     }
@@ -115,21 +121,53 @@ int MariaChunk::value_bool(int j, size_t i) const {
   if (is_null(j, i)) {
     return NA_LOGICAL;
   }
-  // BIT(1) is bound as a BLOB buffer, the server writes one byte.
-  // Reading only that byte does not depend on endianness.
-  return static_cast<int>(fixed_cell(j, i)[0] == 1);
+  // Stored as the int of MariaRowView::value_bool()
+  int value;
+  memcpy(&value, fixed_cell(j, i), sizeof(value));
+  return value;
 }
 
-// Zero and partial zero dates are not valid dates
-static bool is_zero_date(const MYSQL_TIME* t) {
-  return t->year == 0 || t->month == 0 || t->day == 0;
+// The arithmetic of the data frame sink that the chunk store replaced,
+// so that the values are bit for bit the same.
+
+static double value_date_time(const MYSQL_TIME& mytime) {
+  // Zero and partial zero dates are not valid dates
+  if (mytime.year == 0 || mytime.month == 0 || mytime.day == 0) {
+    return NA_REAL;
+  }
+
+  const int days = days_from_civil(mytime.year, mytime.month, mytime.day);
+  double date_time = static_cast<double>(days) * 86400.0 +
+                     static_cast<double>(mytime.hour) * (60.0 * 60) +
+                     static_cast<double>(mytime.minute) * 60.0 +
+                     static_cast<double>(mytime.second) +
+                     static_cast<double>(mytime.second_part) / 1000000.0;
+  return date_time;
 }
 
-static double time_of_day(const MYSQL_TIME* t) {
-  return static_cast<double>(t->hour) * 3600.0 +
-         static_cast<double>(t->minute) * 60.0 +
-         static_cast<double>(t->second) +
-         static_cast<double>(t->second_part) / 1000000.0;
+static double value_date(const MYSQL_TIME& mytime) {
+  // Zero and partial zero dates are not valid dates
+  if (mytime.year == 0 || mytime.month == 0 || mytime.day == 0) {
+    return NA_REAL;
+  }
+
+  const int days = days_from_civil(mytime.year, mytime.month, mytime.day);
+  double date_time = static_cast<double>(days);
+  return date_time;
+}
+
+static MYSQL_TIME cell_time(const unsigned char* cell) {
+  MYSQL_TIME t;
+  memcpy(&t, cell, sizeof(t));
+  return t;
+}
+
+static double value_time(const MYSQL_TIME& mytime) {
+  return (static_cast<bool>(mytime.neg) ? -1.0 : 1.0) *
+         (static_cast<double>(mytime.hour) * 3600.0 +
+          static_cast<double>(mytime.minute) * 60.0 +
+          static_cast<double>(mytime.second) +
+          static_cast<double>(mytime.second_part) / 1000000.0);
 }
 
 double MariaChunk::value_real(int j, size_t i) const {
@@ -157,30 +195,11 @@ double MariaChunk::value_real(int j, size_t i) const {
       return value;
     }
   case MY_DATE:
-    {
-      MYSQL_TIME t;
-      memcpy(&t, cell, sizeof(t));
-      if (is_zero_date(&t)) {
-        return NA_REAL;
-      }
-      return static_cast<double>(days_from_civil(t.year, t.month, t.day));
-    }
+    return value_date(cell_time(cell));
   case MY_DATE_TIME:
-    {
-      MYSQL_TIME t;
-      memcpy(&t, cell, sizeof(t));
-      if (is_zero_date(&t)) {
-        return NA_REAL;
-      }
-      const int days = days_from_civil(t.year, t.month, t.day);
-      return static_cast<double>(days) * 86400.0 + time_of_day(&t);
-    }
+    return value_date_time(cell_time(cell));
   case MY_TIME:
-    {
-      MYSQL_TIME t;
-      memcpy(&t, cell, sizeof(t));
-      return (static_cast<bool>(t.neg) ? -1.0 : 1.0) * time_of_day(&t);
-    }
+    return value_time(cell_time(cell));
   default:
     return NA_REAL;
   }

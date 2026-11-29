@@ -1,18 +1,25 @@
 #include "pch.h"
 #include "MariaTypes.h"
 #include "integer64.h"
+#include "DeferredWarnings.h"
 
 bool all_raw(SEXP x);
 
 MariaFieldType variable_type_from_field_type(
   enum_field_types type,
   bool binary,
-  bool length1
+  bool length1,
+  bool is_unsigned
 ) {
   switch (type) {
+  case MYSQL_TYPE_LONG:
+    // INT UNSIGNED does not fit into an R integer (#412).
+    // The result is bound as MYSQL_TYPE_DOUBLE,
+    // the client library converts using the field's UNSIGNED_FLAG.
+    return is_unsigned ? MY_DBL : MY_INT32;
+
   case MYSQL_TYPE_TINY:
   case MYSQL_TYPE_SHORT:
-  case MYSQL_TYPE_LONG:
   case MYSQL_TYPE_INT24:
   case MYSQL_TYPE_YEAR:
     return MY_INT32;
@@ -57,7 +64,10 @@ MariaFieldType variable_type_from_field_type(
   case MYSQL_TYPE_NULL:
     return MY_INT32;
   default:
-    cpp11::warning("unrecognized field type %i imported as character", type);
+    defer_warning(
+      "unrecognized field type " + std::to_string(static_cast<int>(type)) +
+      " imported as character"
+    );
     return MY_STR;
   }
 }

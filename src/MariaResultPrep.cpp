@@ -6,7 +6,8 @@
 #include "DbConnection.h"
 #include <mysqld_error.h>
 #include "MariaResult.h"
-#include "MariaAltrep.h"
+#include "DeferredWarnings.h"
+#include "MariaChunkSink.h"
 
 MariaResultPrep::MariaResultPrep(
   const DbConnectionPtr& pConn,
@@ -172,60 +173,41 @@ bool MariaResultPrep::fetch_row() {
 }
 
 cpp11::list MariaResultPrep::fetch(int n_max) {
-  if (!bound_) {
-    cpp11::stop("Query needs to be bound before fetching");
-  }
-  if (!has_result()) {
-    if (names_.size() == 0) {
-      cpp11::warning(
-        "Use dbExecute() instead of dbGetQuery() for statements, and also "
-        "avoid dbFetch()"
-      );
-    }
-    return df_create(types_, names_, 0);
-  }
-  if (n_max == 0) {
-    // Plain vectors without S3 classes, as before the chunk store
-    return df_create(types_, names_, 0);
-  }
-
-  // The data frame holds the only references to the chunk,
-  // so it is released when the last column is.
-  return df_from_chunk(fetch_chunk(n_max));
+  MariaChunkSink sink(n_max);
+  fetch_into(sink);
+  return sink.get_data();
 }
 
-MariaChunkPtr MariaResultPrep::fetch_chunk(int n_max) {
+void MariaResultPrep::fetch_into(MariaRowSink& sink) {
   if (!bound_) {
     cpp11::stop("Query needs to be bound before fetching");
   }
-
-  // The chunk takes the column metadata as it is at fetch time,
-  // as established by update_metadata() after the latest execution.
-  // Rows of later parameter sets have the same types,
-  // update_metadata() raises an error otherwise.
-  MariaChunkPtr chunk(new MariaChunk(info_));
-  if (!has_result() || n_max == 0) {
-    return chunk;
+  if (!has_result() && names_.size() == 0) {
+    defer_warning(
+      "Use dbExecute() instead of dbGetQuery() for statements, and also "
+      "avoid dbFetch()"
+    );
   }
 
-  // Capped, so that a large n does not allocate for rows that never come
-  chunk->reserve(n_max < 0 ? 100 : std::min(n_max, 65536));
+  // bind() has run update_metadata() for the first parameter set,
+  // see MariaRowSink::begin()
+  sink.begin(names_, types_, fields_);
+  if (!has_result()) {
+    return;
+  }
 
   int i = 0;
-  while (n_max < 0 || i < n_max) {
-    if (!step()) {
-      break;
-    }
-
-    bindingOutput_.append_to(*chunk);
+  while (sink.remaining() != 0 && step()) {
+    sink.append(bindingOutput_);
 
     ++i;
     if (i % 1024 == 0) {
       cpp11::check_user_interrupt();
+      // An interrupt handler that resumes can run a query or dbDisconnect(),
+      // which closes this result (#621)
+      check_open();
     }
   }
-
-  return chunk;
 }
 
 int MariaResultPrep::n_rows_affected() {
@@ -252,6 +234,13 @@ bool MariaResultPrep::complete() const {
          complete_;        // we've fetched all available results
 }
 
+void MariaResultPrep::check_open() const {
+  // close() has freed the statement, only the members of this object remain
+  if (pStatement_ == NULL || !pConn_->is_valid()) {
+    cpp11::stop("The result was closed while it was being fetched.");
+  }
+}
+
 void MariaResultPrep::throw_error() {
   // MariaDB Connector/C leaves the statement's error empty
   // when the server fails during a fetch.
@@ -272,36 +261,39 @@ void MariaResultPrep::throw_error() {
   );
 }
 
+static MariaFieldInfo field_info(const MYSQL_FIELD& field) {
+  MariaFieldInfo info;
+  info.type = field.type;
+  info.flags = field.flags;
+  info.length = field.length;
+  info.decimals = field.decimals;
+  info.charsetnr = field.charsetnr;
+  return info;
+}
+
 void MariaResultPrep::cache_metadata() {
   names_.clear();
   types_.clear();
-  info_.clear();
+  fields_.clear();
   nCols_ = mysql_num_fields(pSpec_);
   MYSQL_FIELD* fields = mysql_fetch_fields(pSpec_);
 
+  unknown_types_.assign(nCols_, false);
   for (int i = 0; i < nCols_; ++i) {
     names_.push_back(fields[i].name);
+    unknown_types_[i] = nParams_ > 0 && fields[i].type == MYSQL_TYPE_NULL;
+    fields_.push_back(field_info(fields[i]));
 
     bool binary = fields[i].charsetnr == 63;
     bool length1 = fields[i].length == 1;
-    MariaFieldType type =
-      variable_type_from_field_type(fields[i].type, binary, length1);
+    bool is_unsigned = (fields[i].flags & UNSIGNED_FLAG) != 0;
+    MariaFieldType type = variable_type_from_field_type(
+      fields[i].type,
+      binary,
+      length1,
+      is_unsigned
+    );
     types_.push_back(type);
-
-    MariaColumnInfo info;
-    info.name = fields[i].name;
-    info.field_type = fields[i].type;
-    info.flags = fields[i].flags;
-    info.length = fields[i].length;
-    info.decimals = fields[i].decimals;
-    info.charsetnr = fields[i].charsetnr;
-    info.type = type;
-    info_.push_back(info);
-  }
-
-  unknown_types_.assign(nCols_, false);
-  for (int i = 0; i < nCols_; ++i) {
-    unknown_types_[i] = nParams_ > 0 && fields[i].type == MYSQL_TYPE_NULL;
   }
 }
 
@@ -337,13 +329,10 @@ void MariaResultPrep::cache_metadata() {
 // so that a later dbFetch() returns no rows and a new dbBind() works.
 //
 // If the metadata appears only after an execution,
-// as for some statements without metadata at prepare time,
+// as for a stored procedure called with parameters,
 // the first call caches the names and types of all columns,
 // treats the placeholder columns as for a first parameter set,
 // and then sets up the output binding once.
-// The column info for the chunks follows the types,
-// and is changed only for the first parameter set,
-// so that a chunk never mixes types.
 static bool is_null_column(const MYSQL_FIELD& field) {
   if (field.type == MYSQL_TYPE_NULL) {
     return true;
@@ -357,7 +346,7 @@ void MariaResultPrep::update_metadata(bool first_set) {
   if (!has_result()) {
     return;
   }
-  bool fresh = !output_ready_;
+  const bool fresh = !output_ready_;
   if (fresh) {
     cache_metadata();
     output_ready_ = true;
@@ -385,7 +374,7 @@ void MariaResultPrep::update_metadata(bool first_set) {
 
   // Copy the fields and free the metadata before computing the types,
   // so that an error (or a warning turned error) cannot leak it.
-  // Only the type, charset and length of the copies are used,
+  // Only the numeric members of the copies are used,
   // their string members point into the freed metadata.
   MYSQL_FIELD* spec_fields = mysql_fetch_fields(spec);
   std::vector<MYSQL_FIELD> fields(spec_fields, spec_fields + nCols_);
@@ -399,19 +388,31 @@ void MariaResultPrep::update_metadata(bool first_set) {
     if (!unknown_types_[i]) {
       continue;
     }
+    if (first_set) {
+      fields_[i] = field_info(fields[i]);
+    }
     if (is_null_column(fields[i])) {
       if (first_set) {
-        types[i] =
-          null_string_param
-            ? MY_STR
-            : variable_type_from_field_type(MYSQL_TYPE_NULL, false, false);
+        types[i] = null_string_param ? MY_STR
+                                     : variable_type_from_field_type(
+                                         MYSQL_TYPE_NULL,
+                                         false,
+                                         false,
+                                         false
+                                       );
       }
       continue;
     }
 
     bool binary = fields[i].charsetnr == 63;
     bool length1 = fields[i].length == 1;
-    types[i] = variable_type_from_field_type(fields[i].type, binary, length1);
+    bool is_unsigned = (fields[i].flags & UNSIGNED_FLAG) != 0;
+    types[i] = variable_type_from_field_type(
+      fields[i].type,
+      binary,
+      length1,
+      is_unsigned
+    );
     if (!first_set && types[i] != types_[i] && mismatch < 0) {
       mismatch = i;
     }
@@ -430,20 +431,6 @@ void MariaResultPrep::update_metadata(bool first_set) {
       type_name(types[mismatch]).c_str(),
       type_name(types_[mismatch]).c_str()
     );
-  }
-
-  if (first_set) {
-    for (int i = 0; i < nCols_; ++i) {
-      if (!unknown_types_[i]) {
-        continue;
-      }
-      info_[i].field_type = fields[i].type;
-      info_[i].flags = fields[i].flags;
-      info_[i].length = fields[i].length;
-      info_[i].decimals = fields[i].decimals;
-      info_[i].charsetnr = fields[i].charsetnr;
-      info_[i].type = types[i];
-    }
   }
 
   if (fresh || types != types_) {

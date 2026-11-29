@@ -1,5 +1,6 @@
 #include "pch.h"
 #include "RMariaDB_types.h"
+#include "DeferredWarnings.h"
 
 [[cpp11::register]]
 cpp11::external_pointer<DbConnectionPtr> connection_create(
@@ -20,6 +21,8 @@ cpp11::external_pointer<DbConnectionPtr> connection_create(
   int timeout,
   bool reconnect
 ) {
+  raise_pending_warnings();
+
   DbConnection* pConnPtr = new DbConnection;
   try {
     pConnPtr->connect(
@@ -58,6 +61,7 @@ bool connection_valid(cpp11::external_pointer<DbConnectionPtr> con_) {
 
 [[cpp11::register]]
 void connection_release(cpp11::external_pointer<DbConnectionPtr> con_) {
+  clear_deferred_warnings();
   if (!connection_valid(con_)) {
     cpp11::warning("Already disconnected");
     return;
@@ -66,6 +70,7 @@ void connection_release(cpp11::external_pointer<DbConnectionPtr> con_) {
   DbConnectionPtr* con = con_.get();
   con->get()->disconnect();
   con_.reset();
+  raise_deferred_warnings();
 }
 
 [[cpp11::register]]
@@ -94,17 +99,17 @@ cpp11::strings connection_quote_string(DbConnection* con, cpp11::strings xs) {
 void connection_begin_transaction(
   cpp11::external_pointer<DbConnectionPtr> con
 ) {
-  (*con)->begin_transaction();
+  connection_ptr(con)->begin_transaction();
 }
 
 [[cpp11::register]]
 void connection_commit(cpp11::external_pointer<DbConnectionPtr> con) {
-  (*con)->commit();
+  connection_ptr(con)->commit();
 }
 
 [[cpp11::register]]
 void connection_rollback(cpp11::external_pointer<DbConnectionPtr> con) {
-  (*con)->rollback();
+  connection_ptr(con)->rollback();
 }
 
 [[cpp11::register]]

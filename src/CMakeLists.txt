@@ -10,12 +10,16 @@ add_library(RMariaDB
   DbResult.h
   DbResultImpl.h
   DbResultImplDecl.h
+  DeferredWarnings.cpp
+  DeferredWarnings.h
   MariaAltrep.cpp
   MariaAltrep.h
   MariaBinding.cpp
   MariaBinding.h
   MariaChunk.cpp
   MariaChunk.h
+  MariaChunkSink.cpp
+  MariaChunkSink.h
   MariaResult.cpp
   MariaResult.h
   MariaResultImpl.cpp
@@ -26,6 +30,7 @@ add_library(RMariaDB
   MariaResultSimple.h
   MariaRow.cpp
   MariaRow.h
+  MariaRowSink.h
   MariaTypes.cpp
   MariaTypes.h
   MariaUtils.cpp

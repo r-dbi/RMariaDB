@@ -8,25 +8,21 @@
 #include <string>
 #include <vector>
 
+#include "MariaRowSink.h"
 #include "MariaTypes.h"
 
-// Metadata of one result column,
-// copied from the MYSQL_FIELD so that it outlives the statement.
+// Metadata of one result column, as MariaRowSink::begin() receives it
 struct MariaColumnInfo {
   std::string name;
-  enum_field_types field_type;
-  unsigned int flags;
-  unsigned long length;
-  unsigned int decimals;
-  unsigned int charsetnr;
   MariaFieldType type;
+  MariaFieldInfo field;
 };
 
 // One fetched chunk of a result set, held in client memory.
 //
 // Each column keeps one byte per row for NULL (1 means NULL)
-// and either a fixed-width buffer with the bytes as bound
-// (4 or 8 bytes, or a MYSQL_TIME)
+// and either a fixed-width buffer
+// (4 or 8 bytes as MariaRowView returns them, or a MYSQL_TIME)
 // or a variable-length byte buffer with n + 1 offsets.
 // Rows that are NULL take `width` zero bytes in the fixed-width buffer
 // and an empty range in the variable-length buffer.
@@ -44,7 +40,12 @@ public:
     std::vector<uint64_t> offsets;
   };
 
-  explicit MariaChunk(const std::vector<MariaColumnInfo>& info);
+  // `fields` may be empty, for a statement without result columns
+  MariaChunk(
+    const std::vector<std::string>& names,
+    const std::vector<MariaFieldType>& types,
+    const std::vector<MariaFieldInfo>& fields
+  );
 
   // Metadata ------------------------------------------------------------------
   int n_cols() const;
