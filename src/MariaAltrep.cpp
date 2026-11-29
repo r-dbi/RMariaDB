@@ -19,6 +19,30 @@
 // Converts column j of the chunk to a plain R vector.
 // Called from ALTREP methods, so it must not throw C++ exceptions.
 // The chunk is not R memory, so its buffers do not move during allocation.
+static SEXP chunk_string(const MariaChunk* chunk, int j, R_xlen_t i) {
+  if (chunk->is_null(j, i)) {
+    return NA_STRING;
+  }
+  const int len = static_cast<int>(chunk->var_cell_length(j, i));
+  if (len == 0) {
+    return R_BlankString;
+  }
+  const char* val = reinterpret_cast<const char*>(chunk->var_cell(j, i));
+  return Rf_mkCharLenCE(val, len, CE_UTF8);
+}
+
+// Fills the elements of the character vector `out`
+// that are still R_BlankString with the values of column j.
+// Recomputing a value that is empty in the chunk is cheap and harmless.
+static void chunk_strings_fill(const MariaChunk* chunk, int j, SEXP out) {
+  const R_xlen_t n = XLENGTH(out);
+  for (R_xlen_t i = 0; i < n; ++i) {
+    if (STRING_ELT(out, i) == R_BlankString) {
+      SET_STRING_ELT(out, i, chunk_string(chunk, j, i));
+    }
+  }
+}
+
 static SEXP chunk_column_materialize(const MariaChunk* chunk, int j) {
   const R_xlen_t n = static_cast<R_xlen_t>(chunk->n_rows());
   SEXP out = R_NilValue;
@@ -57,20 +81,9 @@ static SEXP chunk_column_materialize(const MariaChunk* chunk, int j) {
     }
   case MY_STR:
     {
+      // Rf_allocVector() initializes all elements to R_BlankString
       out = PROTECT(Rf_allocVector(STRSXP, n));
-      for (R_xlen_t i = 0; i < n; ++i) {
-        if (chunk->is_null(j, i)) {
-          SET_STRING_ELT(out, i, NA_STRING);
-          continue;
-        }
-        const int len = static_cast<int>(chunk->var_cell_length(j, i));
-        if (len == 0) {
-          SET_STRING_ELT(out, i, R_BlankString);
-          continue;
-        }
-        const char* val = reinterpret_cast<const char*>(chunk->var_cell(j, i));
-        SET_STRING_ELT(out, i, Rf_mkCharLenCE(val, len, CE_UTF8));
-      }
+      chunk_strings_fill(chunk, j, out);
       break;
     }
   case MY_RAW:
@@ -102,16 +115,26 @@ static SEXP chunk_column_materialize(const MariaChunk* chunk, int j) {
 // ALTREP classes --------------------------------------------------------------
 //
 // data1 is an external pointer to a ColumnRef,
-// which keeps the chunk alive for as long as the vector lives.
-// data2 is R_NilValue until the vector is materialized,
-// and then the plain vector that all methods read and write from then on.
+// which keeps the chunk alive until the vector is materialized.
+// Materializing stores the plain vector in data2
+// and releases the reference to the chunk,
+// so that a column that outlives its data frame
+// does not keep the buffers of the other columns alive.
+// From then on, all methods read and write data2.
 // The chunk itself is never written to.
+//
+// Before that, data2 is R_NilValue,
+// or for character vectors a cache of the elements returned by Elt(),
+// because R expects STRING_ELT() to return a CHARSXP
+// that stays reachable through the vector.
+// Elements not yet expanded are R_BlankString in that cache.
 
 namespace {
 
 struct ColumnRef {
-  MariaChunkPtr chunk;
+  MariaChunkPtr chunk;  // empty once materialized
   int j;
+  R_xlen_t n;
 };
 
 R_altrep_class_t altint_class;
@@ -127,23 +150,34 @@ static void column_ref_finalize(SEXP ptr) {
   delete ref;
 }
 
-static const ColumnRef* column_ref(SEXP x) {
-  return static_cast<const ColumnRef*>(R_ExternalPtrAddr(R_altrep_data1(x)));
+static ColumnRef* column_ref(SEXP x) {
+  return static_cast<ColumnRef*>(R_ExternalPtrAddr(R_altrep_data1(x)));
+}
+
+static bool is_materialized(SEXP x) {
+  return !column_ref(x)->chunk;
 }
 
 static SEXP materialized_or_null(SEXP x) {
-  SEXP data2 = R_altrep_data2(x);
-  return data2 == R_NilValue ? NULL : data2;
+  return is_materialized(x) ? R_altrep_data2(x) : NULL;
 }
 
 static SEXP materialize(SEXP x) {
+  ColumnRef* ref = column_ref(x);
+  if (!ref->chunk) {
+    return R_altrep_data2(x);
+  }
+
   SEXP data2 = R_altrep_data2(x);
-  if (data2 == R_NilValue) {
-    const ColumnRef* ref = column_ref(x);
+  if (data2 != R_NilValue) {
+    // The cache of a character vector, complete it
+    chunk_strings_fill(ref->chunk.get(), ref->j, data2);
+  } else {
     data2 = PROTECT(chunk_column_materialize(ref->chunk.get(), ref->j));
     R_set_altrep_data2(x, data2);
     UNPROTECT(1);
   }
+  ref->chunk.reset();
   return data2;
 }
 
@@ -165,11 +199,7 @@ static void* plain_dataptr(SEXP data2) {
 // Common methods
 
 static R_xlen_t column_length(SEXP x) {
-  SEXP data2 = materialized_or_null(x);
-  if (data2 != NULL) {
-    return XLENGTH(data2);
-  }
-  return static_cast<R_xlen_t>(column_ref(x)->chunk->n_rows());
+  return column_ref(x)->n;
 }
 
 static Rboolean column_inspect(
@@ -184,7 +214,7 @@ static Rboolean column_inspect(
   Rprintf(
     "RMariaDB column %d of %.0f rows (%s)\n",
     ref->j + 1,
-    static_cast<double>(ref->chunk->n_rows()),
+    static_cast<double>(ref->n),
     data2 == NULL ? "not materialized" : "materialized"
   );
   if (data2 != NULL) {
@@ -302,17 +332,25 @@ static SEXP altstring_elt(SEXP x, R_xlen_t i) {
   if (data2 != NULL) {
     return STRING_ELT(data2, i);
   }
+
+  SEXP cache = R_altrep_data2(x);
+  if (cache == R_NilValue) {
+    // Rf_allocVector() initializes all elements to R_BlankString
+    cache = PROTECT(Rf_allocVector(STRSXP, column_length(x)));
+    R_set_altrep_data2(x, cache);
+    UNPROTECT(1);
+  }
+  SEXP elt = STRING_ELT(cache, i);
+  if (elt != R_BlankString) {
+    return elt;
+  }
+
   const ColumnRef* ref = column_ref(x);
-  const MariaChunk* chunk = ref->chunk.get();
-  if (chunk->is_null(ref->j, i)) {
-    return NA_STRING;
+  elt = chunk_string(ref->chunk.get(), ref->j, i);
+  if (elt != R_BlankString) {
+    SET_STRING_ELT(cache, i, elt);
   }
-  const int len = static_cast<int>(chunk->var_cell_length(ref->j, i));
-  if (len == 0) {
-    return R_BlankString;
-  }
-  const char* val = reinterpret_cast<const char*>(chunk->var_cell(ref->j, i));
-  return Rf_mkCharLenCE(val, len, CE_UTF8);
+  return elt;
 }
 
 static void altstring_set_elt(SEXP x, R_xlen_t i, SEXP value) {
@@ -397,6 +435,7 @@ static SEXP chunk_column(const MariaChunkPtr& chunk, int j) {
     ColumnRef* ref = new ColumnRef;
     ref->chunk = chunk;
     ref->j = j;
+    ref->n = static_cast<R_xlen_t>(chunk->n_rows());
     R_SetExternalPtrAddr(ptr, ref);
     return cpp11::safe[R_new_altrep](*cls, ptr, R_NilValue);
   }
@@ -456,8 +495,22 @@ bool altrep_is_materialized_(SEXP x) {
     return false;
   }
 #ifdef RMARIADB_HAS_ALTREP
-  return R_altrep_data2(x) != R_NilValue;
+  return is_materialized(x);
 #else
   return false;
+#endif
+}
+
+// The number of references to the chunk behind an RMariaDB ALTREP vector,
+// 0 once it is materialized or for any other vector.
+[[cpp11::register]]
+int altrep_chunk_use_count_(SEXP x) {
+  if (altrep_class_(x).empty()) {
+    return 0;
+  }
+#ifdef RMARIADB_HAS_ALTREP
+  return static_cast<int>(column_ref(x)->chunk.use_count());
+#else
+  return 0;
 #endif
 }

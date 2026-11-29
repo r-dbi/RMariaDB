@@ -19,6 +19,13 @@ extern "C" SEXP _RMariaDB_altrep_is_materialized_(SEXP x) {
     return cpp11::as_sexp(altrep_is_materialized_(cpp11::as_cpp<cpp11::decay_t<SEXP>>(x)));
   END_CPP11
 }
+// MariaAltrep.cpp
+int altrep_chunk_use_count_(SEXP x);
+extern "C" SEXP _RMariaDB_altrep_chunk_use_count_(SEXP x) {
+  BEGIN_CPP11
+    return cpp11::as_sexp(altrep_chunk_use_count_(cpp11::as_cpp<cpp11::decay_t<SEXP>>(x)));
+  END_CPP11
+}
 // connection.cpp
 cpp11::external_pointer<DbConnectionPtr> connection_create(const cpp11::sexp& host, const cpp11::sexp& user, const cpp11::sexp& password, const cpp11::sexp& db, unsigned int port, const cpp11::sexp& unix_socket, unsigned long client_flag, const cpp11::sexp& group, const cpp11::sexp& default_file, const cpp11::sexp& ssl_key, const cpp11::sexp& ssl_cert, const cpp11::sexp& ssl_ca, const cpp11::sexp& ssl_capath, const cpp11::sexp& ssl_cipher, int timeout, bool reconnect);
 extern "C" SEXP _RMariaDB_connection_create(SEXP host, SEXP user, SEXP password, SEXP db, SEXP port, SEXP unix_socket, SEXP client_flag, SEXP group, SEXP default_file, SEXP ssl_key, SEXP ssl_cert, SEXP ssl_ca, SEXP ssl_capath, SEXP ssl_cipher, SEXP timeout, SEXP reconnect) {
@@ -177,6 +184,7 @@ extern "C" SEXP _RMariaDB_result_column_info(SEXP res) {
 
 extern "C" {
 static const R_CallMethodDef CallEntries[] = {
+    {"_RMariaDB_altrep_chunk_use_count_",      (DL_FUNC) &_RMariaDB_altrep_chunk_use_count_,       1},
     {"_RMariaDB_altrep_class_",                (DL_FUNC) &_RMariaDB_altrep_class_,                 1},
     {"_RMariaDB_altrep_is_materialized_",      (DL_FUNC) &_RMariaDB_altrep_is_materialized_,       1},
     {"_RMariaDB_connection_begin_transaction", (DL_FUNC) &_RMariaDB_connection_begin_transaction,  1},

@@ -204,3 +204,69 @@ test_that("columns survive dbClearResult(), dbDisconnect() and gc()", {
   expect_identical(a, 2:3)
   expect_identical(altrep_class_(a), "mariadb_altint")
 })
+
+test_that("a materialized column releases the chunk", {
+  skip_if(getRversion() < "3.6.0")
+  con <- mariadbDefault()
+  withr::defer(dbDisconnect(con))
+
+  out <- dbGetQuery(
+    con,
+    "SELECT 1 AS a, 'x' AS b, 0.5 AS c UNION ALL SELECT 2, 'y', NULL"
+  )
+  a <- out$a
+  b <- out$b
+  expect_identical(altrep_chunk_use_count_(a), 3L)
+
+  # Materialize, then drop the data frame and the other columns
+  expect_identical(a + 0L, 1:2)
+  expect_true(altrep_is_materialized_(a))
+  expect_identical(altrep_chunk_use_count_(a), 0L)
+  expect_identical(altrep_chunk_use_count_(b), 2L)
+  rm(out)
+  gc()
+  expect_identical(altrep_chunk_use_count_(b), 1L)
+
+  # Reads through Elt() cache the elements but keep the chunk
+  expect_identical(paste0(b, "!"), c("x!", "y!"))
+  expect_identical(altrep_chunk_use_count_(b), 1L)
+  # match() materializes
+  expect_identical(match("y", b), 2L)
+  expect_true(altrep_is_materialized_(b))
+  expect_identical(altrep_chunk_use_count_(b), 0L)
+  gc()
+  gc()
+
+  expect_identical(a, 1:2)
+  expect_identical(a[2], 2L)
+  expect_identical(b, c("x", "y"))
+  expect_identical(b[[1]], "x")
+  expect_identical(length(a), 2L)
+  expect_identical(altrep_class_(a), "mariadb_altint")
+})
+
+test_that("string elements stay valid under gctorture()", {
+  con <- mariadbDefault()
+  withr::defer(dbDisconnect(con))
+
+  out <- dbGetQuery(
+    con,
+    paste(
+      "SELECT 'first' AS s UNION ALL SELECT NULL UNION ALL SELECT ''",
+      "UNION ALL SELECT 'fourth' UNION ALL SELECT 'fifth' UNION ALL SELECT 'sixth'"
+    )
+  )
+  s <- out$s
+
+  gctorture(TRUE)
+  first <- s[1:5]
+  again <- s[c(1, 4, 1, 6)]
+  elt <- s[[4]]
+  gctorture(FALSE)
+
+  expect_identical(first, c("first", NA, "", "fourth", "fifth"))
+  expect_identical(again, c("first", "fourth", "first", "sixth"))
+  expect_identical(elt, "fourth")
+  expect_false(altrep_is_materialized_(s))
+  expect_identical(s, c("first", NA, "", "fourth", "fifth", "sixth"))
+})

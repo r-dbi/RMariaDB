@@ -8,6 +8,10 @@ altrep_is_materialized_ <- function(x) {
   .Call(`_RMariaDB_altrep_is_materialized_`, x)
 }
 
+altrep_chunk_use_count_ <- function(x) {
+  .Call(`_RMariaDB_altrep_chunk_use_count_`, x)
+}
+
 connection_create <- function(host, user, password, db, port, unix_socket, client_flag, group, default_file, ssl_key, ssl_cert, ssl_ca, ssl_capath, ssl_cipher, timeout, reconnect) {
   .Call(`_RMariaDB_connection_create`, host, user, password, db, port, unix_socket, client_flag, group, default_file, ssl_key, ssl_cert, ssl_ca, ssl_capath, ssl_cipher, timeout, reconnect)
 }
