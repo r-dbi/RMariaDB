@@ -6,6 +6,7 @@ sql_data <- function(value, conn, row.names = FALSE, warn = FALSE) {
   value <- string_to_utf8(value)
   value <- difftime_to_hms(value)
   value <- posixlt_to_posixct(value, conn@timezone)
+  value <- time_to_finite(value)
   value <- numeric_to_finite(value)
   value <- date_to_double(value)
   value
@@ -64,6 +65,34 @@ numeric_to_finite <- function(value) {
     x[!is.finite(x)] <- NA
     x
   })
+  value
+}
+
+# The binding counts microseconds in a 64-bit integer,
+# so larger values cannot be represented (#613).
+max_time_seconds <- 9.2e12
+
+time_to_finite <- function(value) {
+  is_time <- vlapply(value, inherits, c("POSIXct", "difftime", "Date"))
+  n_out_of_range <- 0L
+  value[is_time] <- lapply(value[is_time], function(x) {
+    limit <- if (inherits(x, "Date")) {
+      max_time_seconds / 86400
+    } else {
+      max_time_seconds
+    }
+    out_of_range <- is.finite(x) & abs(unclass(x)) > limit
+    n_out_of_range <<- n_out_of_range + sum(out_of_range)
+    x[!is.finite(x) | out_of_range] <- NA
+    x
+  })
+  if (n_out_of_range > 0) {
+    warning(
+      n_out_of_range,
+      " time value(s) out of range converted to NULL",
+      call. = FALSE
+    )
+  }
   value
 }
 
