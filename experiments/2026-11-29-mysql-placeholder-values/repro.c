@@ -60,7 +60,7 @@ static const char* val_label(const val_t* v) {
   static char buf[64];
   switch (v->kind) {
   case K_NULL: return "NULL";
-  case K_DOUBLE: snprintf(buf, sizeof buf, "%g", v->d); return buf;
+  case K_DOUBLE: snprintf(buf, sizeof buf, "%.17g", v->d); return buf;
   case K_INT: snprintf(buf, sizeof buf, "%lld", v->i); return buf;
   case K_DATE: return "DATE'2024-01-02'";
   case K_STRING:
@@ -421,7 +421,7 @@ typedef struct {
   val_t sets[MAXSETS]; /* one parameter per set, SELECT ? AS x */
 } vcase;
 
-static vcase cases[8];
+static vcase cases[16];
 static int ncases;
 
 static void init_cases(void) {
@@ -436,6 +436,9 @@ static void init_cases(void) {
   cases[n++] = (vcase){"blob00ff", 1, {v_blob()}};
   cases[n++] = (vcase){"seq:NULL,1.5,42,NULL", 4, {v_null(), v_dbl(1.5), v_int(42), v_null()}};
   cases[n++] = (vcase){"seq:'abc',1.5", 2, {v_str("abc"), v_dbl(1.5)}};
+  cases[n++] = (vcase){"seq:42,1.5", 2, {v_int(42), v_dbl(1.5)}};
+  cases[n++] = (vcase){"seq:1.5,'abc'", 2, {v_dbl(1.5), v_str("abc")}};
+  cases[n++] = (vcase){"-2.2250738585072014e-308", 1, {v_dbl(-2.2250738585072014e-308)}};
   ncases = n;
 }
 
@@ -456,7 +459,7 @@ static void run_variant(const char* id, const char* desc, strategy fn) {
       bool m = r.ok && matches(&vc->sets[k], r.is_null, r.val, r.len);
       if (!r.ok) case_err = true;
       if (!m) case_ok = false;
-      printf("  %-3s %-22s set%d %-18s -> %-26s %-5s %s\n", id, vc->name, k, val_label(&vc->sets[k]),
+      printf("  %-3s %-24s set%d %-18s -> %-26s %-5s %s\n", id, vc->name, k, val_label(&vc->sets[k]),
              r.ok ? shown(r.is_null, r.val, r.len) : "(error)", r.ok ? (m ? "OK" : "WRONG") : "ERROR", r.note);
       free(r.val);
     }
@@ -476,7 +479,8 @@ static void buffer_sweep(void) {
   double ds[] = {1.5, 0.1};
   printf("\n== a-sweep: reported length of a DOUBLE fetched into a string buffer of n bytes\n");
   char summary[512] = "";
-  bool zero_at_zero = true, depends = false;
+  bool full_at_zero = true, depends = false;
+  unsigned long at_zero = 0;
   for (int di = 0; di < 2; di++) {
     unsigned long prev = (unsigned long)-1;
     for (size_t k = 0; k < sizeof sizes / sizeof sizes[0]; k++) {
@@ -491,7 +495,8 @@ static void buffer_sweep(void) {
       unsigned long shown_len = s.rlen < sizes[k] ? s.rlen : sizes[k];
       printf("  a-sweep %g buffer_length=%-3lu rc=%-9s reported_len=%-3lu buffer=%s\n", ds[di], sizes[k],
              rc == 0 ? "0" : rc == MYSQL_DATA_TRUNCATED ? "TRUNCATED" : "ERR", s.rlen, shown(false, s.buf ? s.buf : "", shown_len));
-      if (sizes[k] == 0 && s.rlen != 0) zero_at_zero = false;
+      if (sizes[k] == 0) at_zero = s.rlen;
+      if (k == sizeof sizes / sizeof sizes[0] - 1 && at_zero != s.rlen) full_at_zero = false;
       if (prev != (unsigned long)-1 && prev != s.rlen) depends = true;
       prev = s.rlen;
       if (k == 0 || k == sizeof sizes / sizeof sizes[0] - 1)
@@ -502,53 +507,82 @@ static void buffer_sweep(void) {
       free(s.buf);
     }
   }
-  printf("VERDICT a-sweep reported length with an empty buffer is 0: %s; length depends on buffer: %s (%s)\n",
-         zero_at_zero ? "CONFIRMED" : "REFUTED", depends ? "YES" : "NO", summary);
+  printf("VERDICT a-sweep an empty buffer reports the full length of a DOUBLE as string: %s; "
+         "reported length depends on buffer_length: %s (value@buffer_length->reported length: %s)\n",
+         full_at_zero ? "YES" : "NO", depends ? "YES" : "NO", summary);
 }
 
 /* b: prepare-time vs post-execute metadata. */
+static enum enum_field_types b_execute(MYSQL_STMT* st, const val_t* first, int nparams, char* desc, size_t n) {
+  val_t ps[MAXP];
+  for (int p = 0; p < nparams; p++) ps[p] = *first;
+  if (nparams == 3 && first->kind != K_NULL) ps[0] = v_int(1);
+  if (bind_params(st, ps, nparams)) die("bind_param", mysql_stmt_error(st));
+  if (mysql_stmt_execute(st) != 0) {
+    snprintf(desc, n, "ERROR(%s)", mysql_stmt_error(st));
+    return (enum enum_field_types)-1;
+  }
+  MYSQL_RES* md = mysql_stmt_result_metadata(st);
+  MYSQL_FIELD* f = mysql_fetch_field_direct(md, 0);
+  enum enum_field_types t = f->type;
+  snprintf(desc, n, "%s/cs%u/len%lu/dec%u", type_name(t), f->charsetnr, f->length, f->decimals);
+  mysql_free_result(md);
+  mysql_stmt_store_result(st);
+  drain(st);
+  return t;
+}
+
+static bool is_int_type(enum enum_field_types t) {
+  return t == MYSQL_TYPE_TINY || t == MYSQL_TYPE_SHORT || t == MYSQL_TYPE_LONG || t == MYSQL_TYPE_INT24 ||
+         t == MYSQL_TYPE_LONGLONG;
+}
+
 static void metadata_variant(const char* sql, int nparams) {
   /* Parameter sets; for IF(?, ?, ?) the condition is 1 unless the set is NULL. */
   val_t firsts[] = {v_null(), v_dbl(1.5), v_int(42), v_null(), v_str("abc"), v_blob()};
   int nsets = (int)(sizeof firsts / sizeof firsts[0]);
+  char desc[128], prep[64];
   MYSQL_STMT* st = prepare(sql);
   MYSQL_RES* md = mysql_stmt_result_metadata(st);
-  char prep[64];
   if (md) {
     MYSQL_FIELD* f = mysql_fetch_field_direct(md, 0);
     snprintf(prep, sizeof prep, "%s/cs%u/len%lu", type_name(f->type), f->charsetnr, f->length);
     mysql_free_result(md);
   } else snprintf(prep, sizeof prep, "nometa");
   printf("\n== b: %s\n  b prepare-time: %s\n", sql, prep);
-  char summary[512] = "";
-  enum enum_field_types after[8];
+
+  /* One statement, executed with each set in turn. */
+  char reuse[512] = "";
+  enum enum_field_types after[8], fresh[8];
   for (int k = 0; k < nsets; k++) {
-    val_t ps[MAXP];
-    for (int p = 0; p < nparams; p++) ps[p] = firsts[k];
-    if (nparams == 3 && firsts[k].kind != K_NULL) ps[0] = v_int(1);
-    if (bind_params(st, ps, nparams)) die("bind_param", mysql_stmt_error(st));
-    if (mysql_stmt_execute(st) != 0) {
-      printf("  b set%d %-12s execute error: %s\n", k, val_label(&firsts[k]), mysql_stmt_error(st));
-      after[k] = (enum enum_field_types)-1;
-      snprintf(summary + strlen(summary), sizeof summary - strlen(summary), "%s%s->ERROR", k ? " " : "", val_label(&firsts[k]));
-      continue;
-    }
-    md = mysql_stmt_result_metadata(st);
-    MYSQL_FIELD* f = mysql_fetch_field_direct(md, 0);
-    after[k] = f->type;
-    printf("  b set%d %-12s post-execute: %s/cs%u/len%lu/dec%u\n", k, val_label(&firsts[k]), type_name(f->type),
-           f->charsetnr, f->length, f->decimals);
-    snprintf(summary + strlen(summary), sizeof summary - strlen(summary), "%s%s->%s/cs%u", k ? " " : "",
-             val_label(&firsts[k]), type_name(f->type), f->charsetnr);
-    mysql_free_result(md);
-    mysql_stmt_store_result(st);
-    drain(st);
+    after[k] = b_execute(st, &firsts[k], nparams, desc, sizeof desc);
+    printf("  b reused set%d %-12s post-execute: %s\n", k, val_label(&firsts[k]), desc);
+    snprintf(reuse + strlen(reuse), sizeof reuse - strlen(reuse), "%s%s->%s", k ? " " : "", val_label(&firsts[k]),
+             after[k] == (enum enum_field_types)-1 ? "ERROR" : type_name(after[k]));
   }
   mysql_stmt_close(st);
-  bool tracks = after[1] == MYSQL_TYPE_DOUBLE || after[1] == MYSQL_TYPE_NEWDECIMAL;
+
+  /* A fresh statement for each set. */
+  char fr[512] = "";
+  for (int k = 0; k < nsets; k++) {
+    if (k == 3) { fresh[k] = fresh[0]; continue; } /* same as set 0 */
+    st = prepare(sql);
+    fresh[k] = b_execute(st, &firsts[k], nparams, desc, sizeof desc);
+    mysql_stmt_close(st);
+    printf("  b fresh  set%d %-12s post-execute: %s\n", k, val_label(&firsts[k]), desc);
+    snprintf(fr + strlen(fr), sizeof fr - strlen(fr), "%s%s->%s", fr[0] ? " " : "", val_label(&firsts[k]),
+             fresh[k] == (enum enum_field_types)-1 ? "ERROR" : type_name(fresh[k]));
+  }
+
+  bool follows = fresh[1] == MYSQL_TYPE_DOUBLE && is_int_type(fresh[2]);
+  bool sticky = false;
+  for (int k = 1; k < nsets; k++)
+    if (k != 3 && after[k] != fresh[k]) sticky = true;
   bool null_keeps = after[3] == after[2] && after[3] != MYSQL_TYPE_NULL;
-  printf("VERDICT b %s: post-execute type %s; NULL set %s (prepare=%s; %s)\n", sql,
-         tracks ? "FOLLOWS-PARAMS" : "STATIC", null_keeps ? "KEEPS-PREVIOUS" : "REPORTS-NULL", prep, summary);
+  printf("VERDICT b %s: prepare-time %s; fresh statement %s; reused statement %s; NULL set %s "
+         "(fresh: %s; reused: %s)\n",
+         sql, prep, follows ? "FOLLOWS-PARAMS" : "DOES-NOT-FOLLOW", sticky ? "STICKY" : "FOLLOWS-PARAMS",
+         null_keeps ? "KEEPS-PREVIOUS" : "REPORTS-OWN-TYPE", fr, reuse);
 }
 
 int main(void) {

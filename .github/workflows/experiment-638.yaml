@@ -65,7 +65,7 @@ jobs:
           ls -l
           for f in *.deb; do dpkg -x "$f" "$RUNNER_TEMP/libmariadb"; done
           p="$RUNNER_TEMP/libmariadb"
-          inc="$(dirname "$(find "$p" -name mysql.h -path '*mariadb*' | head -n 1)")"
+          inc="$p/usr/include/mariadb"
           lib="$(dirname "$(find "$p" -name 'libmariadb.so*' | head -n 1)")"
           plugin="$(dirname "$(find "$p" -name caching_sha2_password.so | head -n 1)")"
           echo "CLIENT_CFLAGS=-I$inc" | tee -a "$GITHUB_ENV"
