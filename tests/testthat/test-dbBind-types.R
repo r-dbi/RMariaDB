@@ -59,6 +59,10 @@ test_that("placeholder columns with several parameter sets (#604)", {
       dbGetQuery(con, "SELECT ? AS x", params = list(c(NA, 1.5, 2.5)))$x,
       c(NA, "1.5", "2.5")
     )
+    expect_identical(
+      dbGetQuery(con, "SELECT ? AS x", params = list(c(NA, 0.1, 2.5)))$x,
+      c(NA, "0.1", "2.5")
+    )
   }
   expect_identical(
     dbGetQuery(
@@ -74,13 +78,39 @@ test_that("NULL in the first parameter set (#604)", {
   con <- mariadbDefault()
   on.exit(dbDisconnect(con))
 
-  params <- list(blob::blob(NULL, charToRaw("abc")))
-  out <- dbGetQuery(con, "SELECT ? AS x", params = params)
   if (is_mariadb_server(con)) {
-    expect_identical(out$x, blob::blob(NULL, charToRaw("abc")))
+    params <- list(blob::blob(NULL, as.raw(c(0, 255))))
+    out <- dbGetQuery(con, "SELECT ? AS x", params = params)
+    expect_identical(out$x, blob::blob(NULL, as.raw(c(0, 255))))
   } else {
-    expect_identical(out$x, c(NA, "abc"))
+    # MySQL types a blob parameter as a string in the connection's charset,
+    # not as a binary string, also without a NULL in the first set.
+    # The bytes come back as a string, so they must be valid UTF-8 here.
+    params <- list(blob::blob(as.raw(1:3)))
+    out <- dbGetQuery(con, "SELECT ? AS x", params = params)
+    expect_identical(out$x, "\001\002\003")
+
+    params <- list(blob::blob(NULL, as.raw(1:3)))
+    out <- dbGetQuery(con, "SELECT ? AS x", params = params)
+    expect_identical(out$x, c(NA, "\001\002\003"))
   }
+})
+
+test_that("a blob parameter after a NULL first set is not read as a corrupt string (#638)", {
+  con <- mariadbDefault()
+  on.exit(dbDisconnect(con))
+
+  skip_if(is_mariadb_server(con), "MySQL servers only")
+
+  # The column is a string because of the NULL in the first set.
+  # A binary type in a later set is a type mismatch.
+  # MySQL reports a blob parameter as a non-binary string, though,
+  # so the bytes are fetched as a string, and the NUL byte fails the fetch.
+  params <- list(blob::blob(NULL, as.raw(c(0, 255))))
+  expect_error(
+    dbGetQuery(con, "SELECT ? AS x", params = params),
+    "embedded nul"
+  )
 })
 
 test_that("dbColumnInfo() after dbBind() shows the type of the parameter (#604)", {
