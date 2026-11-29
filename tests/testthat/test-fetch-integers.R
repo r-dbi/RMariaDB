@@ -181,6 +181,33 @@ test_that("mariadb_uint64 stays exact after operations that request writable dat
   )
 })
 
+test_that("arithmetic of mariadb_uint64 with integer64 gives integer64", {
+  con <- mariadbDefault()
+  withr::defer(dbDisconnect(con))
+
+  dbExecute(con, "CREATE TEMPORARY TABLE test_fetch_uint64_integer64 (id INT, x BIGINT UNSIGNED)")
+  dbExecute(
+    con,
+    "INSERT INTO test_fetch_uint64_integer64 VALUES (1, 9007199254740993), (2, NULL), (3, 5)"
+  )
+
+  x <- dbGetQuery(con, "SELECT x FROM test_fetch_uint64_integer64 ORDER BY id")$x
+  one <- bit64::as.integer64(1)
+  expected <- bit64::as.integer64(c("9007199254740994", NA, "6"))
+
+  # R >= 4.3 selects the method of the first operand
+  if (getRversion() >= "4.3.0") {
+    expect_identical(x + one, expected)
+  }
+  # bit64's method keeps the class of the longer operand
+  expect_s3_class(one + x, "integer64")
+  expect_identical(as.character(one + x), as.character(expected))
+  expect_output(print(one + x), "9007199254740994", fixed = TRUE)
+  expect_identical(bit64::as.integer64(one + x), expected)
+  expect_identical(bit64::as.integer64(c(1, 1, 1)) + x, expected)
+  expect_identical(x == bit64::as.integer64("9007199254740993"), c(TRUE, NA, FALSE))
+})
+
 test_that("subsets of mariadb_uint64 do not keep the fetched data alive", {
   con <- mariadbDefault()
   withr::defer(dbDisconnect(con))

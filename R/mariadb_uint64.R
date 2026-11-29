@@ -19,6 +19,9 @@
 #' Values that are not integers in the range from 0 to 2^64 - 1 give `NA`
 #' with `as.character()`.
 #' Arithmetic and `c()` return plain doubles.
+#' Arithmetic and comparison with a [bit64::integer64] operand
+#' convert the `mariadb_uint64` operand with `as.integer64()`
+#' and return integer64 or logical vectors.
 #' [saveRDS()] stores the rounded doubles.
 #'
 #' The other `bigint` values map `BIGINT UNSIGNED` columns
@@ -45,6 +48,9 @@ NULL
 #' @rdname mariadb_uint64
 #' @export
 as.character.mariadb_uint64 <- function(x, ...) {
+  if (inherits(x, "integer64")) {
+    return(as.character(uint64_integer64(x)))
+  }
   out <- uint64_to_character_(x)
   names(out) <- names(x)
   out
@@ -53,6 +59,9 @@ as.character.mariadb_uint64 <- function(x, ...) {
 #' @rdname mariadb_uint64
 #' @export
 format.mariadb_uint64 <- function(x, ...) {
+  if (inherits(x, "integer64")) {
+    return(format(uint64_integer64(x), ...))
+  }
   out <- as.character(x)
   out[is.na(out)] <- "NA"
   format(out, justify = "right")
@@ -61,6 +70,10 @@ format.mariadb_uint64 <- function(x, ...) {
 #' @rdname mariadb_uint64
 #' @export
 print.mariadb_uint64 <- function(x, ...) {
+  if (inherits(x, "integer64")) {
+    print(uint64_integer64(x), ...)
+    return(invisible(x))
+  }
   cat("<mariadb_uint64>\n")
   if (length(x) == 0) {
     cat("numeric(0)\n")
@@ -73,6 +86,9 @@ print.mariadb_uint64 <- function(x, ...) {
 #' @rdname mariadb_uint64
 #' @export
 `[.mariadb_uint64` <- function(x, i, ...) {
+  if (inherits(x, "integer64")) {
+    return(uint64_integer64(x)[i, ...])
+  }
   out <- NextMethod()
   oldClass(out) <- oldClass(x)
   out
@@ -81,10 +97,17 @@ print.mariadb_uint64 <- function(x, ...) {
 # Arithmetic and comparison work on the doubles and return plain vectors.
 # They operate on unclassed copies,
 # so that the operators do not dispatch to this method again.
+# With an integer64 operand, they convert the other operand with
+# as.integer64() and dispatch to bit64.
 #' @rdname mariadb_uint64
 #' @param e1,e2 Operands.
 #' @export
 Ops.mariadb_uint64 <- function(e1, e2) {
+  if (!missing(e2) && (inherits(e1, "integer64") || inherits(e2, "integer64"))) {
+    e1 <- uint64_integer64(e1)
+    e2 <- uint64_integer64(e2)
+    return(get(.Generic)(e1, e2))
+  }
   if (inherits(e1, "mariadb_uint64")) {
     e1 <- unclass(e1)
   }
@@ -101,6 +124,9 @@ Ops.mariadb_uint64 <- function(e1, e2) {
 #' @importFrom bit64 as.integer64
 #' @export
 as.integer64.mariadb_uint64 <- function(x, ...) {
+  if (inherits(x, "integer64")) {
+    return(uint64_integer64(x))
+  }
   out <- uint64_to_integer64_(x)
   if (out$n_overflow > 0) {
     warning(
@@ -114,4 +140,29 @@ as.integer64.mariadb_uint64 <- function(x, ...) {
   oldClass(value) <- "integer64"
   names(value) <- names(x)
   value
+}
+
+# Selects this method over the one of bit64 for `x <op> y`
+# where x is a mariadb_uint64 and y an integer64.
+# For `y <op> x`, bit64's chooseOpsMethod() selects bit64's method.
+# The generic is available from R 4.3.0.
+#' @rawNamespace if (getRversion() >= "4.3.0") S3method(chooseOpsMethod, mariadb_uint64)
+#' @exportS3Method NULL
+chooseOpsMethod.mariadb_uint64 <- function(x, y, mx, my, cl, reverse) {
+  TRUE
+}
+
+# Converts a mariadb_uint64 operand to integer64.
+# bit64's operators keep the attributes of the longer operand,
+# so their results can have the class
+# c("mariadb_uint64", "numeric", "integer64"): these are integer64.
+uint64_integer64 <- function(x) {
+  if (!inherits(x, "mariadb_uint64")) {
+    return(x)
+  }
+  if (inherits(x, "integer64")) {
+    oldClass(x) <- "integer64"
+    return(x)
+  }
+  as.integer64(x)
 }

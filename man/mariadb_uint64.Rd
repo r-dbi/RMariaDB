@@ -51,6 +51,9 @@ Where elements are modified, the methods use the new doubles instead.
 Values that are not integers in the range from 0 to 2^64 - 1 give \code{NA}
 with \code{as.character()}.
 Arithmetic and \code{c()} return plain doubles.
+Arithmetic and comparison with a \link[bit64:integer64]{bit64::integer64} operand
+convert the \code{mariadb_uint64} operand with \code{as.integer64()}
+and return integer64 or logical vectors.
 \code{\link[=saveRDS]{saveRDS()}} stores the rounded doubles.
 
 The other \code{bigint} values map \verb{BIGINT UNSIGNED} columns
