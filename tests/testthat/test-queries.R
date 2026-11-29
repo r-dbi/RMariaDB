@@ -94,3 +94,24 @@ test_that("bit(1) fields support NA values (#201)", {
 
   dbRemoveTable(con, "testbit1")
 })
+
+test_that("dbFetch() grows the data frame across parameter sets", {
+  con <- mariadbDefault()
+  on.exit(dbDisconnect(con))
+
+  rs <- dbSendQuery(con, "SELECT ? AS x, CONCAT('v', ?) AS y")
+  on.exit(dbClearResult(rs), add = TRUE, after = FALSE)
+
+  # More rows than the initial 100 of an unbounded fetch
+  dbBind(rs, list(1:250, 1:250))
+  expect_equal(nrow(dbFetch(rs, n = 0)), 0)
+  expect_equal(dbGetRowCount(rs), 0)
+
+  first <- dbFetch(rs, n = 3)
+  rest <- dbFetch(rs)
+  expect_equal(first$x, 1:3)
+  expect_equal(rest$x, 4:250)
+  expect_equal(rest$y, paste0("v", 4:250))
+  expect_equal(dbGetRowCount(rs), 250)
+  expect_true(dbHasCompleted(rs))
+})
