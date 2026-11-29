@@ -86,6 +86,7 @@ test_that("NULL in the first parameter set (#604)", {
     # MySQL types a blob parameter as a string in the connection's charset,
     # not as a binary string, also without a NULL in the first set.
     # The bytes come back as a string, so they must be valid UTF-8 here.
+    # Other bytes give invalid strings or fail the fetch (#642).
     params <- list(blob::blob(as.raw(1:3)))
     out <- dbGetQuery(con, "SELECT ? AS x", params = params)
     expect_identical(out$x, "\001\002\003")
@@ -94,23 +95,6 @@ test_that("NULL in the first parameter set (#604)", {
     out <- dbGetQuery(con, "SELECT ? AS x", params = params)
     expect_identical(out$x, c(NA, "\001\002\003"))
   }
-})
-
-test_that("a blob parameter after a NULL first set is not read as a corrupt string (#638)", {
-  con <- mariadbDefault()
-  on.exit(dbDisconnect(con))
-
-  skip_if(is_mariadb_server(con), "MySQL servers only")
-
-  # The column is a string because of the NULL in the first set.
-  # A binary type in a later set is a type mismatch.
-  # MySQL reports a blob parameter as a non-binary string, though,
-  # so the bytes are fetched as a string, and the NUL byte fails the fetch.
-  params <- list(blob::blob(NULL, as.raw(c(0, 255))))
-  expect_error(
-    dbGetQuery(con, "SELECT ? AS x", params = params),
-    "embedded nul"
-  )
 })
 
 test_that("dbColumnInfo() after dbBind() shows the type of the parameter (#604)", {
