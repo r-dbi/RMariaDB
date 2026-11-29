@@ -28,7 +28,14 @@ sql <- paste0(
   paste0(digits, " ", letters[1:4], collapse = ", ")
 )
 
-connect <- function() dbConnect(MariaDB(), dbname = "test")
+# REPRO_HOST etc. override the [rs-dbi] group of ~/.my.cnf,
+# to vary the transport (TCP to 127.0.0.1 or the Unix socket via localhost)
+connect_args <- Filter(nzchar, list(
+  host = Sys.getenv("REPRO_HOST"),
+  user = Sys.getenv("REPRO_USER"),
+  password = Sys.getenv("REPRO_PASSWORD")
+))
+connect <- function() do.call(dbConnect, c(list(MariaDB(), dbname = "test"), connect_args))
 
 server_procs <- function() {
   out <- suppressWarnings(system(
@@ -78,7 +85,7 @@ prev <- server_status()
 print(prev)
 
 hits <- 0L
-verdict <- NULL
+crashes <- integer()
 for (i in seq_len(n_iter)) {
   conn <- connect()
   rs <- dbSendQuery(conn, sql)
@@ -123,31 +130,32 @@ for (i in seq_len(n_iter)) {
     if (anyNA(st)) paste("NO SERVER:", attr(st, "msg")) else paste(names(st), st, sep = "=", collapse = " ")
   ))
 
-  if (anyNA(st)) {
-    cat("Server processes right after:\n")
+  restarted <- anyNA(st) || (!anyNA(prev) && st[["Uptime"]] < prev[["Uptime"]])
+  if (restarted) {
+    crashes <- c(crashes, i)
+    cat("SERVER_GONE at iteration ", i, "\n", sep = "")
     writeLines(server_procs())
-    # Transient (restart in progress) or gone for good?
-    Sys.sleep(10)
-    st2 <- server_status()
-    cat("After 10 s: ", if (anyNA(st2)) attr(st2, "msg") else "back", "\n", sep = "")
-    writeLines(server_procs())
-    verdict <- sprintf(
-      "SERVER_GONE at iteration %d (hits %d)%s",
-      i, hits, if (anyNA(st2)) "" else ", back after 10 s"
-    )
-    break
-  }
-  if (!anyNA(prev) && st[["Uptime"]] < prev[["Uptime"]]) {
-    cat("Server processes:\n")
-    writeLines(server_procs())
-    verdict <- sprintf("SERVER_RESTARTED at iteration %d (hits %d)", i, hits)
-    break
+    # Wait for mysqld_safe to restart the server, then go on counting
+    for (wait in 1:30) {
+      st <- server_status()
+      if (!anyNA(st)) break
+      Sys.sleep(1)
+    }
+    if (anyNA(st)) {
+      cat("Server not back after 30 s: ", attr(st, "msg"), "\n", sep = "")
+      break
+    }
   }
   prev <- st
 }
 
-if (is.null(verdict)) {
-  verdict <- sprintf("OK (%d iterations, %d hits)", n_iter, hits)
+verdict <- if (length(crashes) == 0) {
+  sprintf("OK (%d iterations, %d hits)", i, hits)
+} else {
+  sprintf(
+    "SERVER_GONE %d times in %d iterations (%d hits), first at iteration %d",
+    length(crashes), i, hits, crashes[[1]]
+  )
 }
 cat("Server processes after:\n")
 writeLines(server_procs())

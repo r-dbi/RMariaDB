@@ -28,31 +28,30 @@ permissions:
 jobs:
   repro:
     name: '${{ matrix.desc }}: ${{ matrix.action }}'
-    runs-on: ${{ matrix.os }}
+    runs-on: macos-latest
     timeout-minutes: 40
 
     strategy:
       fail-fast: false
       matrix:
         action: [send, disconnect]
-        config: [mac-mysql, mac-mariadb, linux-mariadb, linux-mysql]
+        # The CI job connects over TCP with libmysqlclient,
+        # the mariadb_config job over the Unix socket with libmariadb:
+        # vary the client library and the transport separately
+        config: [mysql-tcp, mysql-socket, mariadb-socket, mariadb-tcp]
         include:
-          - config: mac-mysql
-            os: macos-latest
-            desc: macOS mysql_config
+          - config: mysql-tcp
+            desc: macOS mysql_config, TCP
             env: "RMARIADB_FORCE_MYSQLCONFIG=1\nRMARIADB_CI_MYSQL_CLIENT=true"
-          - config: mac-mariadb
-            os: macos-latest
-            desc: macOS mariadb_config
+          - config: mysql-socket
+            desc: macOS mysql_config, socket
+            env: "RMARIADB_FORCE_MYSQLCONFIG=1\nRMARIADB_CI_MYSQL_CLIENT=true\nREPRO_HOST=localhost"
+          - config: mariadb-socket
+            desc: macOS mariadb_config, socket
             env: "RMARIADB_FORCE_MARIADBCONFIG=1"
-          - config: linux-mariadb
-            os: ubuntu-26.04
-            desc: Linux libmariadb
-            env: ""
-          - config: linux-mysql
-            os: ubuntu-26.04
-            desc: Linux libmysqlclient
-            env: "RMARIADB_FORCE_MYSQLCONFIG=1\nRMARIADB_CI_MYSQL_CLIENT=true"
+          - config: mariadb-tcp
+            desc: macOS mariadb_config, TCP
+            env: "RMARIADB_FORCE_MARIADBCONFIG=1\nREPRO_HOST=127.0.0.1\nREPRO_USER=rmariadb\nREPRO_PASSWORD=rmariadb"
 
     steps:
       - uses: actions/checkout@v7
@@ -77,6 +76,13 @@ jobs:
 
       - uses: ./.github/workflows/custom/after-install
 
+      # Throwaway CI credential on an ephemeral runner, as in custom/after-install
+      - name: Create password-authenticated user for TCP (MariaDB client)
+        if: matrix.config == 'mariadb-tcp'
+        run: |
+          mysql -e "CREATE USER IF NOT EXISTS 'rmariadb'@'127.0.0.1' IDENTIFIED BY 'rmariadb'; GRANT ALL ON *.* TO 'rmariadb'@'127.0.0.1'; FLUSH PRIVILEGES;"
+        shell: bash
+
       - name: Install the package
         run: |
           R CMD INSTALL .
@@ -86,7 +92,7 @@ jobs:
         timeout-minutes: 15
         run: |
           set +e
-          Rscript .github/repro-651.R "${{ matrix.action }}" 50 verdict.txt
+          Rscript .github/repro-651.R "${{ matrix.action }}" 100 verdict.txt
           status=$?
           set -e
           if [ ! -s verdict.txt ]; then
