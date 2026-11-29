@@ -2,18 +2,29 @@
 
 #include <R_ext/Altrep.h>
 
+#include <cmath>
+#include <cstdint>
 #include <cstring>
+#include <string>
 
 #include "MariaAltrep.h"
 #include "MariaUtils.h"
+#include "integer64.h"
 
-// Eager conversion ------------------------------------------------------------
+// Conversion ------------------------------------------------------------------
 
 // The CHARSXP for cell (j, i) of the chunk.
 // The chunk is not R memory, so its buffers do not move during allocation.
 static SEXP chunk_string(const MariaChunk* chunk, int j, R_xlen_t i) {
   if (chunk->is_null(j, i)) {
     return NA_STRING;
+  }
+  switch (chunk->type(j)) {
+  case MY_INT64:
+  case MY_UINT64:
+    return Rf_mkCharCE(chunk->value_decimal(j, i).c_str(), CE_UTF8);
+  default:
+    break;
   }
   const int len = static_cast<int>(chunk->var_cell_length(j, i));
   if (len == 0) {
@@ -35,14 +46,37 @@ static void chunk_strings_fill(const MariaChunk* chunk, int j, SEXP out) {
   }
 }
 
-// Converts column j of the chunk to a plain R vector.
+// Converts column j of the chunk to a plain R vector of type `type`,
+// or to integer64 for a signed 64-bit integer column if `integer64` is set.
 // Called from ALTREP methods, so it must not throw C++ exceptions.
-static SEXP chunk_column_materialize(const MariaChunk* chunk, int j) {
+static SEXP chunk_column_materialize(
+  const MariaChunk* chunk,
+  int j,
+  SEXPTYPE type,
+  bool integer64
+) {
   const R_xlen_t n = static_cast<R_xlen_t>(chunk->n_rows());
   SEXP out = R_NilValue;
 
-  switch (chunk->type(j)) {
-  case MY_INT32:
+  if (chunk->type(j) == MY_RAW) {
+    out = PROTECT(Rf_allocVector(VECSXP, n));
+    for (R_xlen_t i = 0; i < n; ++i) {
+      if (chunk->is_null(j, i)) {
+        continue;
+      }
+      const size_t len = chunk->var_cell_length(j, i);
+      SEXP bytes = Rf_allocVector(RAWSXP, static_cast<R_xlen_t>(len));
+      SET_VECTOR_ELT(out, i, bytes);
+      if (len > 0) {
+        memcpy(RAW(bytes), chunk->var_cell(j, i), len);
+      }
+    }
+    UNPROTECT(1);
+    return out;
+  }
+
+  switch (type) {
+  case INTSXP:
     {
       out = PROTECT(Rf_allocVector(INTSXP, n));
       int* p = INTEGER(out);
@@ -51,7 +85,7 @@ static SEXP chunk_column_materialize(const MariaChunk* chunk, int j) {
       }
       break;
     }
-  case MY_LGL:
+  case LGLSXP:
     {
       out = PROTECT(Rf_allocVector(LGLSXP, n));
       int* p = LOGICAL(out);
@@ -60,40 +94,21 @@ static SEXP chunk_column_materialize(const MariaChunk* chunk, int j) {
       }
       break;
     }
-  case MY_INT64:
-  case MY_DBL:
-  case MY_DATE:
-  case MY_DATE_TIME:
-  case MY_TIME:
+  case REALSXP:
     {
       out = PROTECT(Rf_allocVector(REALSXP, n));
       double* p = REAL(out);
       for (R_xlen_t i = 0; i < n; ++i) {
-        p[i] = chunk->value_real(j, i);
+        p[i] =
+          integer64 ? chunk->value_integer64(j, i) : chunk->value_real(j, i);
       }
       break;
     }
-  case MY_STR:
+  case STRSXP:
     {
       // Rf_allocVector() initializes all elements to R_BlankString
       out = PROTECT(Rf_allocVector(STRSXP, n));
       chunk_strings_fill(chunk, j, out);
-      break;
-    }
-  case MY_RAW:
-    {
-      out = PROTECT(Rf_allocVector(VECSXP, n));
-      for (R_xlen_t i = 0; i < n; ++i) {
-        if (chunk->is_null(j, i)) {
-          continue;
-        }
-        const size_t len = chunk->var_cell_length(j, i);
-        SEXP bytes = Rf_allocVector(RAWSXP, static_cast<R_xlen_t>(len));
-        SET_VECTOR_ELT(out, i, bytes);
-        if (len > 0) {
-          memcpy(RAW(bytes), chunk->var_cell(j, i), len);
-        }
-      }
       break;
     }
   default:
@@ -115,6 +130,14 @@ static SEXP chunk_column_materialize(const MariaChunk* chunk, int j) {
 // From then on, all methods read and write data2.
 // The chunk itself is never written to.
 //
+// Columns whose methods read exact values from the storage (mariadb_uint64)
+// keep the reference after materializing, also for writable data pointers.
+// The methods use a stored value only where the double still equals it,
+// so that values written through the data pointer take precedence.
+// Subsets and duplicates of such columns copy the selected stored values
+// and do not reference the chunk,
+// so that they do not keep the buffers of all columns alive.
+//
 // Before that, data2 is R_NilValue,
 // or for character vectors a cache of the elements returned by Elt(),
 // because R expects STRING_ELT() to return a CHARSXP
@@ -124,9 +147,35 @@ static SEXP chunk_column_materialize(const MariaChunk* chunk, int j) {
 namespace {
 
 struct ColumnRef {
-  MariaChunkPtr chunk;  // empty once materialized
+  // Empty once materialized, unless keep_storage is set,
+  // and for subsets and duplicates
+  MariaChunkPtr chunk;
   int j;
   R_xlen_t n;
+  bool materialized;
+  bool keep_storage;
+  // The stored values of a subset or duplicate of a column with keep_storage,
+  // which is always materialized
+  std::vector<uint64_t> values;
+  std::vector<bool> is_null;
+
+  ColumnRef() : j(0), n(0), materialized(false), keep_storage(false) {}
+
+  // Whether element i has a stored value, which is then written to `value`
+  bool stored_uint64(R_xlen_t i, uint64_t* value) const {
+    if (chunk) {
+      if (chunk->is_null(j, i)) {
+        return false;
+      }
+      *value = chunk->value_uint64(j, i);
+      return true;
+    }
+    if (is_null[i]) {
+      return false;
+    }
+    *value = values[i];
+    return true;
+  }
 };
 
 R_altrep_class_t altint_class;
@@ -146,8 +195,65 @@ static ColumnRef* column_ref(SEXP x) {
   return static_cast<ColumnRef*>(R_ExternalPtrAddr(R_altrep_data1(x)));
 }
 
+static const R_altrep_class_t* altrep_class_for(SEXPTYPE type) {
+  switch (type) {
+  case INTSXP:
+    return &altint_class;
+  case LGLSXP:
+    return &altlgl_class;
+  case REALSXP:
+    return &altreal_class;
+  case STRSXP:
+    return &altstring_class;
+  default:
+    // ALTLIST needs R >= 4.3
+    return NULL;
+  }
+}
+
+// A new column of type `type` that reads column j of the chunk,
+// or, if `chunk` is NULL, has room for `n` stored values,
+// to be filled in by the caller.
+// Uses only the R API, so it can be called from ALTREP methods;
+// C++ code calls it through cpp11::safe.
+static SEXP new_column(
+  SEXPTYPE type,
+  const MariaChunkPtr* chunk,
+  int j,
+  R_xlen_t n,
+  bool keep_storage
+) {
+  SEXP ptr = PROTECT(R_MakeExternalPtr(NULL, R_NilValue, R_NilValue));
+  R_RegisterCFinalizerEx(ptr, column_ref_finalize, TRUE);
+
+  ColumnRef* ref = NULL;
+  try {
+    ref = new ColumnRef;
+    R_SetExternalPtrAddr(ptr, ref);
+    if (chunk == NULL) {
+      ref->values.resize(n);
+      ref->is_null.resize(n);
+    }
+  } catch (...) {
+    ref = NULL;
+  }
+  if (ref == NULL) {
+    Rf_error("Cannot allocate the column");
+  }
+  if (chunk != NULL) {
+    ref->chunk = *chunk;
+  }
+  ref->j = j;
+  ref->n = n;
+  ref->keep_storage = keep_storage;
+
+  SEXP out = R_new_altrep(*altrep_class_for(type), ptr, R_NilValue);
+  UNPROTECT(1);
+  return out;
+}
+
 static bool is_materialized(SEXP x) {
-  return !column_ref(x)->chunk;
+  return column_ref(x)->materialized;
 }
 
 static SEXP materialized_or_null(SEXP x) {
@@ -156,20 +262,25 @@ static SEXP materialized_or_null(SEXP x) {
 
 static SEXP materialize(SEXP x) {
   ColumnRef* ref = column_ref(x);
-  if (!ref->chunk) {
-    return R_altrep_data2(x);
+  SEXP data2 = R_altrep_data2(x);
+
+  if (!ref->materialized) {
+    if (data2 != R_NilValue) {
+      // The cache of a character vector, complete it
+      chunk_strings_fill(ref->chunk.get(), ref->j, data2);
+    } else {
+      data2 = PROTECT(
+        chunk_column_materialize(ref->chunk.get(), ref->j, TYPEOF(x), false)
+      );
+      R_set_altrep_data2(x, data2);
+      UNPROTECT(1);
+    }
+    ref->materialized = true;
   }
 
-  SEXP data2 = R_altrep_data2(x);
-  if (data2 != R_NilValue) {
-    // The cache of a character vector, complete it
-    chunk_strings_fill(ref->chunk.get(), ref->j, data2);
-  } else {
-    data2 = PROTECT(chunk_column_materialize(ref->chunk.get(), ref->j));
-    R_set_altrep_data2(x, data2);
-    UNPROTECT(1);
+  if (!ref->keep_storage) {
+    ref->chunk.reset();
   }
-  ref->chunk.reset();
   return data2;
 }
 
@@ -204,10 +315,11 @@ static Rboolean column_inspect(
   SEXP data2 = materialized_or_null(x);
   const ColumnRef* ref = column_ref(x);
   Rprintf(
-    "RMariaDB column %d of %.0f rows (%s)\n",
+    "RMariaDB column %d of %.0f rows (%s%s)\n",
     ref->j + 1,
     static_cast<double>(ref->n),
-    data2 == NULL ? "not materialized" : "materialized"
+    data2 == NULL ? "not materialized" : "materialized",
+    ref->keep_storage && data2 != NULL ? ", stored values kept" : ""
   );
   if (data2 != NULL) {
     inspect_subtree(data2, pre, deep, pvec);
@@ -230,9 +342,66 @@ static const void* column_dataptr_or_null(SEXP x) {
   return data2 == NULL ? NULL : plain_dataptr(data2);
 }
 
-// Returning NULL makes R subset through Elt() or Get_region().
-static SEXP column_extract_subset(SEXP /*x*/, SEXP /*indx*/, SEXP /*call*/) {
-  return NULL;
+static double altreal_elt(SEXP x, R_xlen_t i);
+
+// A subset of a column with keep_storage: a materialized column
+// with the doubles and the stored values of the elements `indx` (one-based),
+// or of all elements if `indx` is NULL.
+static SEXP stored_subset(SEXP x, SEXP indx) {
+  const ColumnRef* ref = column_ref(x);
+  const R_xlen_t n = indx == NULL ? ref->n : XLENGTH(indx);
+  SEXP out = PROTECT(new_column(REALSXP, NULL, ref->j, n, true));
+  ColumnRef* out_ref = column_ref(out);
+  SEXP data2 = PROTECT(Rf_allocVector(REALSXP, n));
+  double* p = REAL(data2);
+
+  for (R_xlen_t k = 0; k < n; ++k) {
+    // NA and indexes beyond the end give NA
+    R_xlen_t i = k;
+    if (indx != NULL && TYPEOF(indx) == INTSXP) {
+      const int v = INTEGER_ELT(indx, k);
+      i = v == NA_INTEGER ? -1 : static_cast<R_xlen_t>(v) - 1;
+    } else if (indx != NULL) {
+      const double v = REAL_ELT(indx, k);
+      i = ISNAN(v) ? -1 : static_cast<R_xlen_t>(v) - 1;
+    }
+
+    uint64_t value = 0;
+    if (i >= 0 && i < ref->n) {
+      p[k] = altreal_elt(x, i);
+      out_ref->is_null[k] = !ref->stored_uint64(i, &value);
+    } else {
+      p[k] = NA_REAL;
+      out_ref->is_null[k] = true;
+    }
+    out_ref->values[k] = value;
+  }
+
+  R_set_altrep_data2(out, data2);
+  out_ref->materialized = true;
+  UNPROTECT(2);
+  return out;
+}
+
+// Columns with keep_storage are subset and duplicated
+// into columns with stored values of their own.
+// For all other columns, returning NULL makes R subset through Elt()
+// or Get_region(), and duplicate into a plain vector.
+static SEXP column_extract_subset(SEXP x, SEXP indx, SEXP /*call*/) {
+  if (!column_ref(x)->keep_storage) {
+    return NULL;
+  }
+  if (TYPEOF(indx) != INTSXP && TYPEOF(indx) != REALSXP) {
+    return NULL;
+  }
+  return stored_subset(x, indx);
+}
+
+static SEXP column_duplicate(SEXP x, Rboolean /*deep*/) {
+  if (!column_ref(x)->keep_storage) {
+    return NULL;
+  }
+  return stored_subset(x, NULL);
 }
 
 // Element access, read from the chunk until materialized
@@ -353,6 +522,7 @@ static void set_common_methods(R_altrep_class_t cls) {
   R_set_altrep_Length_method(cls, column_length);
   R_set_altrep_Inspect_method(cls, column_inspect);
   R_set_altrep_Serialized_state_method(cls, column_serialized_state);
+  R_set_altrep_Duplicate_method(cls, column_duplicate);
   R_set_altvec_Dataptr_method(cls, column_dataptr);
   R_set_altvec_Dataptr_or_null_method(cls, column_dataptr_or_null);
   R_set_altvec_Extract_subset_method(cls, column_extract_subset);
@@ -385,27 +555,6 @@ static void register_altrep_classes(DllInfo* dll) {
   R_set_altstring_Set_elt_method(altstring_class, altstring_set_elt);
 }
 
-static const R_altrep_class_t* altrep_class_for(MariaFieldType type) {
-  switch (type) {
-  case MY_INT32:
-    return &altint_class;
-  case MY_LGL:
-    return &altlgl_class;
-  case MY_INT64:
-  case MY_DBL:
-  case MY_DATE:
-  case MY_DATE_TIME:
-  case MY_TIME:
-    return &altreal_class;
-  case MY_STR:
-    return &altstring_class;
-  case MY_RAW:
-    // ALTLIST needs R >= 4.3
-    return NULL;
-  }
-  return NULL;
-}
-
 [[cpp11::init]]
 void init_altrep(DllInfo* dll) {
   register_altrep_classes(dll);
@@ -415,23 +564,32 @@ void init_altrep(DllInfo* dll) {
 
 // Called from C++ code, so every R API call that can fail goes through
 // cpp11::safe, which turns the R error into a C++ exception.
-static SEXP chunk_column(const MariaChunkPtr& chunk, int j) {
-  const R_altrep_class_t* cls = altrep_class_for(chunk->type(j));
-  if (cls != NULL) {
-    cpp11::sexp ptr =
-      cpp11::safe[R_MakeExternalPtr](nullptr, R_NilValue, R_NilValue);
-    cpp11::safe[R_RegisterCFinalizerEx](ptr, column_ref_finalize, TRUE);
-    ColumnRef* ref = new ColumnRef;
-    ref->chunk = chunk;
-    ref->j = j;
-    ref->n = static_cast<R_xlen_t>(chunk->n_rows());
-    R_SetExternalPtrAddr(ptr, ref);
-    return cpp11::safe[R_new_altrep](*cls, ptr, R_NilValue);
+//
+// Columns of signed 64-bit integers are built eagerly as integer64,
+// and with any other `bigint` they convert from the stored values on access.
+static SEXP chunk_column(
+  const MariaChunkPtr& chunk,
+  int j,
+  MariaBigint bigint
+) {
+  const MariaFieldType type = chunk->type(j);
+  const SEXPTYPE sexptype = type_sexp(type, bigint);
+  const R_xlen_t n = static_cast<R_xlen_t>(chunk->n_rows());
+
+  if (type == MY_RAW || type_is_integer64(type, bigint)) {
+    return cpp11::safe[chunk_column_materialize](
+      chunk.get(),
+      j,
+      sexptype,
+      type_is_integer64(type, bigint)
+    );
   }
-  return cpp11::safe[chunk_column_materialize](chunk.get(), j);
+
+  const bool keep_storage = type == MY_UINT64 && bigint == BIGINT_INTEGER64;
+  return cpp11::safe[new_column](sexptype, &chunk, j, n, keep_storage);
 }
 
-cpp11::list df_from_chunk(const MariaChunkPtr& chunk) {
+cpp11::list df_from_chunk(const MariaChunkPtr& chunk, MariaBigint bigint) {
   const int p = chunk->n_cols();
 
   std::vector<std::string> names;
@@ -444,12 +602,143 @@ cpp11::list df_from_chunk(const MariaChunkPtr& chunk) {
   cpp11::writable::list out =
     df_create_empty(names, static_cast<int>(chunk->n_rows()));
   for (int j = 0; j < p; ++j) {
-    out[j] = chunk_column(chunk, j);
+    out[j] = chunk_column(chunk, j, bigint);
   }
 
   cpp11::list df(static_cast<SEXP>(out));
-  df_s3(df, types);
+  df_s3(df, types, bigint);
   return df;
+}
+
+// Exact values of mariadb_uint64 ----------------------------------------------
+//
+// These functions take any double vector.
+// For a column with keep_storage, they use the stored value of an element
+// where its double still equals that value, i.e., where it was not modified.
+// Otherwise, they convert the double.
+
+// R wraps a shared vector of 64 or more elements in a wrapper object
+// when its attributes are set, as by `names<-`, `attr<-` and structure().
+// The wrapper keeps the wrapped vector in data1, which stays current
+// because the wrapper writes through to it, or to a duplicate it stores there.
+// The class of these wrappers is not part of the API,
+// so it is taken from a wrapper that .onLoad() creates.
+static R_altrep_class_t wrap_real_class;
+static bool has_wrap_real_class = false;
+
+// `wrapper` is `x` after setting an attribute of a shared copy.
+[[cpp11::register]]
+void altrep_register_wrapper_(SEXP x, SEXP wrapper) {
+  if (TYPEOF(wrapper) == REALSXP && ALTREP(wrapper) &&
+      R_altrep_data1(wrapper) == x) {
+    wrap_real_class.ptr = ALTREP_CLASS(wrapper);
+    has_wrap_real_class = true;
+  }
+}
+
+// The vector inside the wrappers of x, or x.
+static SEXP unwrap(SEXP x) {
+  while (has_wrap_real_class && ALTREP(x) &&
+         R_altrep_inherits(x, wrap_real_class)) {
+    x = R_altrep_data1(x);
+  }
+  return x;
+}
+
+// The vector inside the wrappers of x, or NULL if x is not a wrapper.
+[[cpp11::register]]
+SEXP altrep_unwrap_(SEXP x) {
+  SEXP out = unwrap(x);
+  return out == x ? R_NilValue : out;
+}
+
+// The column of x with keep_storage, or NULL.
+// The column can be inside wrappers, which have the same elements.
+static const ColumnRef* uint64_storage(SEXP x) {
+  x = unwrap(x);
+  if (!ALTREP(x) || !R_altrep_inherits(x, altreal_class)) {
+    return NULL;
+  }
+  const ColumnRef* ref = column_ref(x);
+  return ref->keep_storage ? ref : NULL;
+}
+
+// Whether element i of x has an unmodified stored value,
+// which is then written to `value`.
+static bool exact_uint64(
+  const ColumnRef* ref,
+  double x,
+  R_xlen_t i,
+  uint64_t* value
+) {
+  return ref != NULL && ref->stored_uint64(i, value) &&
+         x == static_cast<double>(*value);
+}
+
+static void check_double(SEXP x) {
+  if (TYPEOF(x) != REALSXP) {
+    cpp11::stop("`x` must be a double vector.");
+  }
+}
+
+// Exact decimal text of a mariadb_uint64 vector,
+// NA for NA and for doubles that are not integers in [0, 2^64).
+[[cpp11::register]]
+cpp11::strings uint64_to_character_(SEXP x) {
+  check_double(x);
+  const ColumnRef* ref = uint64_storage(x);
+  const R_xlen_t n = XLENGTH(x);
+  cpp11::writable::strings out(n);
+  for (R_xlen_t i = 0; i < n; ++i) {
+    const double d = REAL_ELT(x, i);
+    uint64_t value = 0;
+    if (!exact_uint64(ref, d, i, &value)) {
+      // 2^64 is exact as a double
+      if (ISNAN(d) || d < 0 || d >= 18446744073709551616.0 || d != floor(d)) {
+        out[i] = NA_STRING;
+        continue;
+      }
+      value = static_cast<uint64_t>(d);
+    }
+    out[i] =
+      cpp11::r_string(std::to_string(static_cast<unsigned long long>(value)));
+  }
+  return out;
+}
+
+// The values of a mariadb_uint64 vector as integer64,
+// NA for NA and for values that do not fit, with the number of values of 2^63
+// and above. Doubles are truncated, as by bit64::as.integer64().
+[[cpp11::register]]
+cpp11::list uint64_to_integer64_(SEXP x) {
+  using namespace cpp11::literals;
+  check_double(x);
+  const ColumnRef* ref = uint64_storage(x);
+  const R_xlen_t n = XLENGTH(x);
+  cpp11::writable::doubles out(n);
+  double* p = REAL(out);
+  int n_overflow = 0;
+  for (R_xlen_t i = 0; i < n; ++i) {
+    const double d = REAL_ELT(x, i);
+    int64_t value = NA_INTEGER64;
+    uint64_t u = 0;
+    if (exact_uint64(ref, d, i, &u)) {
+      if (u > static_cast<uint64_t>(INT64_MAX)) {
+        ++n_overflow;
+      } else {
+        value = static_cast<int64_t>(u);
+      }
+    } else if (d >= 9223372036854775808.0) {
+      // 2^63 is exact as a double
+      ++n_overflow;
+    } else if (!ISNAN(d) && d > -9223372036854775808.0) {
+      value = static_cast<int64_t>(d);
+    }
+    memcpy(&p[i], &value, sizeof(value));
+  }
+  return cpp11::writable::list(
+    { "value"_nm = out, "n_overflow"_nm = n_overflow }
+  );
 }
 
 // Helpers for tests -----------------------------------------------------------

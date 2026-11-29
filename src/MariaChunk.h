@@ -66,9 +66,18 @@ public:
   size_t var_cell_length(int j, size_t i) const;
 
   // Conversion to R values, as the column types promise them ----------------
+  // Integer columns, and 64-bit integers with NA where they do not fit
   int value_int(int j, size_t i) const;
   int value_bool(int j, size_t i) const;
+  // Numbers, dates and times; 64-bit integers are rounded to a double
   double value_real(int j, size_t i) const;
+  // A signed 64-bit integer as integer64, NA for NULL
+  double value_integer64(int j, size_t i) const;
+  // A 64-bit integer as exact decimal text, empty for NULL
+  std::string value_decimal(int j, size_t i) const;
+  // The stored 64-bit integer of a non-NULL cell
+  int64_t value_int64(int j, size_t i) const;
+  uint64_t value_uint64(int j, size_t i) const;
 
   // Appending, used only while filling the chunk ------------------------------
   void reserve(size_t n);

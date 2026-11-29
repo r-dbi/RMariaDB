@@ -85,7 +85,11 @@ Expanded with \code{\link[=normalizePath]{normalizePath()}}.}
 This capability is disabled by default on the server side for recent versions of MySQL Server.}
 
 \item{bigint}{The R type that 64-bit integer types should be mapped to,
-default is \link[bit64:integer64]{bit64::integer64}, which allows the full range of 64 bit integers.}
+default is \link[bit64:integer64]{bit64::integer64}, which allows the full range of signed 64 bit integers.
+With the default, \verb{BIGINT UNSIGNED} columns are returned as \link{mariadb_uint64} vectors.
+With \code{"integer"}, values that do not fit become \code{NA};
+with \code{"numeric"}, values beyond 2^53 are rounded;
+\code{"character"} gives the exact values for signed and unsigned columns.}
 
 \item{timeout}{Connection timeout, in seconds.
 Use \code{Inf} or a negative value for no timeout.}

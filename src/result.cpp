@@ -28,8 +28,8 @@ bool result_valid(cpp11::external_pointer<DbResult> res_) {
 }
 
 [[cpp11::register]]
-cpp11::list result_fetch(DbResult* res, const int n) {
-  return res->fetch(n);
+cpp11::list result_fetch(DbResult* res, const int n, std::string bigint) {
+  return res->fetch(n, bigint_from_string(bigint));
 }
 
 [[cpp11::register]]
@@ -53,6 +53,6 @@ int result_rows_affected(DbResult* res) {
 }
 
 [[cpp11::register]]
-cpp11::list result_column_info(DbResult* res) {
-  return res->get_column_info();
+cpp11::list result_column_info(DbResult* res, std::string bigint) {
+  return res->get_column_info(bigint_from_string(bigint));
 }

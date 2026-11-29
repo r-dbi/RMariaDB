@@ -7,18 +7,22 @@ bool all_raw(SEXP x);
 MariaFieldType variable_type_from_field_type(
   enum_field_types type,
   bool binary,
-  bool length1
+  bool length1,
+  bool is_unsigned
 ) {
   switch (type) {
+  // Unsigned TINYINT, SMALLINT and MEDIUMINT fit into an R integer
   case MYSQL_TYPE_TINY:
   case MYSQL_TYPE_SHORT:
-  case MYSQL_TYPE_LONG:
   case MYSQL_TYPE_INT24:
   case MYSQL_TYPE_YEAR:
     return MY_INT32;
 
+  case MYSQL_TYPE_LONG:
+    return is_unsigned ? MY_UINT32 : MY_INT32;
+
   case MYSQL_TYPE_LONGLONG:
-    return MY_INT64;
+    return is_unsigned ? MY_UINT64 : MY_INT64;
 
   case MYSQL_TYPE_DECIMAL:
   case MYSQL_TYPE_NEWDECIMAL:
@@ -62,12 +66,54 @@ MariaFieldType variable_type_from_field_type(
   }
 }
 
-std::string type_name(MariaFieldType type) {
+MariaBigint bigint_from_string(const std::string& bigint) {
+  if (bigint == "integer64") {
+    return BIGINT_INTEGER64;
+  }
+  if (bigint == "integer") {
+    return BIGINT_INTEGER;
+  }
+  if (bigint == "numeric") {
+    return BIGINT_NUMERIC;
+  }
+  if (bigint == "character") {
+    return BIGINT_CHARACTER;
+  }
+  cpp11::stop("Invalid value for `bigint`: %s", bigint.c_str());
+}
+
+// The type of a 64-bit integer column for a bigint value other than integer64
+static MariaFieldType bigint_type(MariaBigint bigint) {
+  switch (bigint) {
+  case BIGINT_INTEGER:
+    return MY_INT32;
+  case BIGINT_CHARACTER:
+    return MY_STR;
+  default:
+    return MY_DBL;
+  }
+}
+
+bool type_is_integer64(MariaFieldType type, MariaBigint bigint) {
+  return type == MY_INT64 && bigint == BIGINT_INTEGER64;
+}
+
+std::string type_name(MariaFieldType type, MariaBigint bigint) {
   switch (type) {
   case MY_INT32:
     return "integer";
   case MY_INT64:
-    return "integer64";
+    if (bigint == BIGINT_INTEGER64) {
+      return "integer64";
+    }
+    return type_name(bigint_type(bigint));
+  case MY_UINT32:
+    return "double";
+  case MY_UINT64:
+    if (bigint == BIGINT_INTEGER64) {
+      return "mariadb_uint64";
+    }
+    return type_name(bigint_type(bigint));
   case MY_DBL:
     return "double";
   case MY_STR:
@@ -86,12 +132,22 @@ std::string type_name(MariaFieldType type) {
   throw std::runtime_error("Invalid typeName");
 }
 
-SEXPTYPE type_sexp(MariaFieldType type) {
+SEXPTYPE type_sexp(MariaFieldType type, MariaBigint bigint) {
   switch (type) {
   case MY_INT32:
     return INTSXP;
   case MY_INT64:
-    return INT64SXP;
+    if (bigint == BIGINT_INTEGER64) {
+      return INT64SXP;
+    }
+    return type_sexp(bigint_type(bigint));
+  case MY_UINT32:
+    return REALSXP;
+  case MY_UINT64:
+    if (bigint == BIGINT_INTEGER64) {
+      return REALSXP;
+    }
+    return type_sexp(bigint_type(bigint));
   case MY_DBL:
     return REALSXP;
   case MY_STR:

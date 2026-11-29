@@ -108,6 +108,7 @@ Collate:
     'dbWriteTable_MariaDBConnection_character_data.frame.R'
     'default.R'
     'export.R'
+    'mariadb_uint64.R'
     'query.R'
     'quote-mysql.R'
     'quote.R'

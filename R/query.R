@@ -2,21 +2,6 @@
 #' @include MariaDBResult.R
 NULL
 
-convert_bigint <- function(df, bigint) {
-  if (bigint == "integer64") return(df)
-  is_int64 <- which(vlapply(df, inherits, "integer64"))
-  if (length(is_int64) == 0) return(df)
-
-  as_bigint <- switch(bigint,
-    integer = as.integer,
-    numeric = as.numeric,
-    character = as.character
-  )
-
-  df[is_int64] <- suppressWarnings(lapply(df[is_int64], as_bigint))
-  df
-}
-
 fix_timezone <- function(ret, conn) {
   is_datetime <- which(vapply(ret, inherits, "POSIXt", FUN.VALUE = logical(1)))
   if (length(is_datetime) > 0) {

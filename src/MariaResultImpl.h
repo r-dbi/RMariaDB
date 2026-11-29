@@ -1,6 +1,8 @@
 #ifndef RMARIADB_MARIARESULTIMPL_H
 #define RMARIADB_MARIARESULTIMPL_H
 
+#include "MariaTypes.h"
+
 class MariaResultImpl {
 public:
   MariaResultImpl();
@@ -12,9 +14,9 @@ public:
 
   virtual void bind(const cpp11::list& params) = 0;
 
-  virtual cpp11::list get_column_info() = 0;
+  virtual cpp11::list get_column_info(MariaBigint bigint) = 0;
 
-  virtual cpp11::list fetch(int n_max = -1) = 0;
+  virtual cpp11::list fetch(int n_max, MariaBigint bigint) = 0;
 
   virtual int n_rows_affected() = 0;
   virtual int n_rows_fetched() = 0;

@@ -68,6 +68,10 @@ void MariaBinding::init_binding(const cpp11::list& params_) {
     case MY_INT64:
       binding_update(j, MYSQL_TYPE_LONGLONG, 0);
       break;
+    case MY_UINT32:
+    case MY_UINT64:
+      // Output only, never returned by variable_type_from_object()
+      cpp11::stop("Unsupported parameter type");
     }
   }
 }
@@ -174,6 +178,9 @@ bool MariaBinding::bind_next_row() {
         break;
       }
       bindings[j].buffer = &INTEGER64(col)[i];
+      break;
+    case MY_UINT32:
+    case MY_UINT64:
       break;
     }
     is_null[j] = missing;

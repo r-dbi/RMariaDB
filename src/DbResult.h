@@ -6,6 +6,7 @@
 #include <boost/scoped_ptr.hpp>
 
 #include "DbResultImplDecl.h"
+#include "MariaTypes.h"
 
 class DbConnection;
 typedef boost::shared_ptr<DbConnection> DbConnectionPtr;
@@ -33,9 +34,9 @@ public:
   int n_rows_affected();
 
   void bind(const cpp11::list& params);
-  cpp11::list fetch(int n_max = -1);
+  cpp11::list fetch(int n_max, MariaBigint bigint);
 
-  cpp11::list get_column_info();
+  cpp11::list get_column_info(MariaBigint bigint);
 
 private:
   void check_connection() const;

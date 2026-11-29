@@ -53,7 +53,11 @@
 #' @param load_data_local_infile Set to `TRUE` to use `LOAD DATA LOCAL INFILE` in [dbWriteTable()] and [dbAppendTable()] by default.
 #'   This capability is disabled by default on the server side for recent versions of MySQL Server.
 #' @param bigint The R type that 64-bit integer types should be mapped to,
-#'   default is [bit64::integer64], which allows the full range of 64 bit integers.
+#'   default is [bit64::integer64], which allows the full range of signed 64 bit integers.
+#'   With the default, `BIGINT UNSIGNED` columns are returned as [mariadb_uint64] vectors.
+#'   With `"integer"`, values that do not fit become `NA`;
+#'   with `"numeric"`, values beyond 2^53 are rounded;
+#'   `"character"` gives the exact values for signed and unsigned columns.
 #' @param timeout Connection timeout, in seconds.
 #'   Use `Inf` or a negative value for no timeout.
 #' @param timezone (optional) time zone for the connection,

@@ -23,7 +23,8 @@ test_that("fetched atomic columns are lazy ALTREP vectors", {
       i = "mariadb_altint",
       d = "mariadb_altreal",
       s = "mariadb_altstring",
-      bi = "mariadb_altreal",
+      # integer64 is built eagerly, see test-fetch-integers.R
+      bi = "",
       dt = "mariadb_altreal"
     )
   )

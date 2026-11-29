@@ -6,6 +6,35 @@
 #include <R_ext/Visibility.h>
 
 // MariaAltrep.cpp
+void altrep_register_wrapper_(SEXP x, SEXP wrapper);
+extern "C" SEXP _RMariaDB_altrep_register_wrapper_(SEXP x, SEXP wrapper) {
+  BEGIN_CPP11
+    altrep_register_wrapper_(cpp11::as_cpp<cpp11::decay_t<SEXP>>(x), cpp11::as_cpp<cpp11::decay_t<SEXP>>(wrapper));
+    return R_NilValue;
+  END_CPP11
+}
+// MariaAltrep.cpp
+SEXP altrep_unwrap_(SEXP x);
+extern "C" SEXP _RMariaDB_altrep_unwrap_(SEXP x) {
+  BEGIN_CPP11
+    return cpp11::as_sexp(altrep_unwrap_(cpp11::as_cpp<cpp11::decay_t<SEXP>>(x)));
+  END_CPP11
+}
+// MariaAltrep.cpp
+cpp11::strings uint64_to_character_(SEXP x);
+extern "C" SEXP _RMariaDB_uint64_to_character_(SEXP x) {
+  BEGIN_CPP11
+    return cpp11::as_sexp(uint64_to_character_(cpp11::as_cpp<cpp11::decay_t<SEXP>>(x)));
+  END_CPP11
+}
+// MariaAltrep.cpp
+cpp11::list uint64_to_integer64_(SEXP x);
+extern "C" SEXP _RMariaDB_uint64_to_integer64_(SEXP x) {
+  BEGIN_CPP11
+    return cpp11::as_sexp(uint64_to_integer64_(cpp11::as_cpp<cpp11::decay_t<SEXP>>(x)));
+  END_CPP11
+}
+// MariaAltrep.cpp
 std::string altrep_class_(SEXP x);
 extern "C" SEXP _RMariaDB_altrep_class_(SEXP x) {
   BEGIN_CPP11
@@ -147,10 +176,10 @@ extern "C" SEXP _RMariaDB_result_valid(SEXP res_) {
   END_CPP11
 }
 // result.cpp
-cpp11::list result_fetch(DbResult* res, const int n);
-extern "C" SEXP _RMariaDB_result_fetch(SEXP res, SEXP n) {
+cpp11::list result_fetch(DbResult* res, const int n, std::string bigint);
+extern "C" SEXP _RMariaDB_result_fetch(SEXP res, SEXP n, SEXP bigint) {
   BEGIN_CPP11
-    return cpp11::as_sexp(result_fetch(cpp11::as_cpp<cpp11::decay_t<DbResult*>>(res), cpp11::as_cpp<cpp11::decay_t<const int>>(n)));
+    return cpp11::as_sexp(result_fetch(cpp11::as_cpp<cpp11::decay_t<DbResult*>>(res), cpp11::as_cpp<cpp11::decay_t<const int>>(n), cpp11::as_cpp<cpp11::decay_t<std::string>>(bigint)));
   END_CPP11
 }
 // result.cpp
@@ -183,10 +212,10 @@ extern "C" SEXP _RMariaDB_result_rows_affected(SEXP res) {
   END_CPP11
 }
 // result.cpp
-cpp11::list result_column_info(DbResult* res);
-extern "C" SEXP _RMariaDB_result_column_info(SEXP res) {
+cpp11::list result_column_info(DbResult* res, std::string bigint);
+extern "C" SEXP _RMariaDB_result_column_info(SEXP res, SEXP bigint) {
   BEGIN_CPP11
-    return cpp11::as_sexp(result_column_info(cpp11::as_cpp<cpp11::decay_t<DbResult*>>(res)));
+    return cpp11::as_sexp(result_column_info(cpp11::as_cpp<cpp11::decay_t<DbResult*>>(res), cpp11::as_cpp<cpp11::decay_t<std::string>>(bigint)));
   END_CPP11
 }
 
@@ -196,6 +225,8 @@ static const R_CallMethodDef CallEntries[] = {
     {"_RMariaDB_altrep_class_",                (DL_FUNC) &_RMariaDB_altrep_class_,                 1},
     {"_RMariaDB_altrep_is_materialized_",      (DL_FUNC) &_RMariaDB_altrep_is_materialized_,       1},
     {"_RMariaDB_altrep_materialize_",          (DL_FUNC) &_RMariaDB_altrep_materialize_,           1},
+    {"_RMariaDB_altrep_register_wrapper_",     (DL_FUNC) &_RMariaDB_altrep_register_wrapper_,      2},
+    {"_RMariaDB_altrep_unwrap_",               (DL_FUNC) &_RMariaDB_altrep_unwrap_,                1},
     {"_RMariaDB_connection_begin_transaction", (DL_FUNC) &_RMariaDB_connection_begin_transaction,  1},
     {"_RMariaDB_connection_commit",            (DL_FUNC) &_RMariaDB_connection_commit,             1},
     {"_RMariaDB_connection_create",            (DL_FUNC) &_RMariaDB_connection_create,            16},
@@ -208,14 +239,16 @@ static const R_CallMethodDef CallEntries[] = {
     {"_RMariaDB_driver_done",                  (DL_FUNC) &_RMariaDB_driver_done,                   0},
     {"_RMariaDB_driver_init",                  (DL_FUNC) &_RMariaDB_driver_init,                   0},
     {"_RMariaDB_result_bind",                  (DL_FUNC) &_RMariaDB_result_bind,                   2},
-    {"_RMariaDB_result_column_info",           (DL_FUNC) &_RMariaDB_result_column_info,            1},
+    {"_RMariaDB_result_column_info",           (DL_FUNC) &_RMariaDB_result_column_info,            2},
     {"_RMariaDB_result_create",                (DL_FUNC) &_RMariaDB_result_create,                 4},
-    {"_RMariaDB_result_fetch",                 (DL_FUNC) &_RMariaDB_result_fetch,                  2},
+    {"_RMariaDB_result_fetch",                 (DL_FUNC) &_RMariaDB_result_fetch,                  3},
     {"_RMariaDB_result_has_completed",         (DL_FUNC) &_RMariaDB_result_has_completed,          1},
     {"_RMariaDB_result_release",               (DL_FUNC) &_RMariaDB_result_release,                1},
     {"_RMariaDB_result_rows_affected",         (DL_FUNC) &_RMariaDB_result_rows_affected,          1},
     {"_RMariaDB_result_rows_fetched",          (DL_FUNC) &_RMariaDB_result_rows_fetched,           1},
     {"_RMariaDB_result_valid",                 (DL_FUNC) &_RMariaDB_result_valid,                  1},
+    {"_RMariaDB_uint64_to_character_",         (DL_FUNC) &_RMariaDB_uint64_to_character_,          1},
+    {"_RMariaDB_uint64_to_integer64_",         (DL_FUNC) &_RMariaDB_uint64_to_integer64_,          1},
     {"_RMariaDB_version",                      (DL_FUNC) &_RMariaDB_version,                       0},
     {NULL, NULL, 0}
 };

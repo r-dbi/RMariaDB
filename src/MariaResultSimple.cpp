@@ -28,14 +28,14 @@ void MariaResultSimple::bind(const cpp11::list& /*params*/) {
   );
 }
 
-cpp11::list MariaResultSimple::get_column_info() {
+cpp11::list MariaResultSimple::get_column_info(MariaBigint /*bigint*/) {
   using namespace cpp11::literals;
   cpp11::writable::strings names(0_xl), types(0_xl);
 
   return cpp11::writable::list({ "name"_nm = names, "type"_nm = types });
 }
 
-cpp11::list MariaResultSimple::fetch(int /*n_max*/) {
+cpp11::list MariaResultSimple::fetch(int /*n_max*/, MariaBigint /*bigint*/) {
   cpp11::warning(
     "Use dbExecute() instead of dbGetQuery() for statements, and also avoid "
     "dbFetch()"

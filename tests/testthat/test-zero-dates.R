@@ -48,7 +48,7 @@ test_that("zero dates are NA via element access and after materialization", {
   # The columns as the fetch returns them,
   # before dbFetch() converts the time zone of DATETIME columns
   res <- dbSendQuery(con, "SELECT d, dt FROM zero_dates_altrep ORDER BY id")
-  out <- result_fetch(res@ptr, n = -1)
+  out <- result_fetch(res@ptr, n = -1, bigint = "integer64")
   dbClearResult(res)
 
   for (x in out) {
