@@ -70,6 +70,24 @@ fetches and clears for you.
 For data manipulation queries (i.e. queries that do not return data, such as \code{UPDATE}, \code{DELETE}, etc.),
 \code{\link[DBI:dbSendStatement]{dbSendStatement()}} serves as a counterpart to \code{\link[DBI:dbSendQuery]{dbSendQuery()}}, while \code{\link[DBI:dbExecute]{dbExecute()}} corresponds to \code{\link[DBI:dbGetQuery]{dbGetQuery()}}.
 }
+\section{MySQL servers}{
+
+MySQL servers type a result column that is just a placeholder,
+such as \verb{SELECT ? AS x},
+differently from MariaDB servers:
+\itemize{
+\item An integer parameter in such a column comes back as a 64-bit integer,
+by default \link[bit64:integer64]{bit64::integer64}.
+\item The type of the column comes from the first execution.
+A leading \code{NA} gives character values,
+and a later value of another type may be converted silently by the server,
+for instance in \code{IF()}.
+\item Blob parameters come back as character (#642).
+}
+
+Use \code{CAST()} in the query for a stable column type.
+}
+
 \examples{
 if (mariadbHasDefault()) {
   con <- dbConnect(RMariaDB::MariaDB(), dbname = "test")

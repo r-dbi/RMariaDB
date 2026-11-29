@@ -1,3 +1,18 @@
+#' @section MySQL servers:
+#' MySQL servers type a result column that is just a placeholder,
+#' such as `SELECT ? AS x`,
+#' differently from MariaDB servers:
+#'
+#' - An integer parameter in such a column comes back as a 64-bit integer,
+#'   by default [bit64::integer64].
+#' - The type of the column comes from the first execution.
+#'   A leading `NA` gives character values,
+#'   and a later value of another type may be converted silently by the server,
+#'   for instance in `IF()`.
+#' - Blob parameters come back as character (#642).
+#'
+#' Use `CAST()` in the query for a stable column type.
+#'
 #' @name query
 #' @usage NULL
 dbBind_MariaDBResult <- function(res, params, ...) {
