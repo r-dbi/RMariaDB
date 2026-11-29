@@ -12,8 +12,8 @@ mysql_combos <- data.frame(
   env = c(
     "RMARIADB_FORCE_MARIADBCONFIG=1",
     "RMARIADB_FORCE_MYSQLCONFIG=1\nRMARIADB_CI_MYSQL_CLIENT=true",
-    "RMARIADB_CI_MYSQL_CLIENT=true\nRMARIADB_CI_MYSQL_SERVER=true",
-    "RMARIADB_CI_MYSQL_CLIENT=true",
+    "RMARIADB_FORCE_MYSQLCONFIG=1\nRMARIADB_CI_MYSQL_CLIENT=true\nRMARIADB_CI_MYSQL_SERVER=true",
+    "RMARIADB_FORCE_MYSQLCONFIG=1\nRMARIADB_CI_MYSQL_CLIENT=true",
     ""
   ),
   desc = c("mariadb_config", "mysql_config", "MySQL server", "MariaDB server, MySQL client", "MariaDB server + client")

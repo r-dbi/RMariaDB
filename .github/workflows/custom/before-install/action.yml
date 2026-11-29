@@ -25,7 +25,7 @@ runs:
       if: runner.os == 'macOS' && env.RMARIADB_CI_MYSQL_CLIENT != 'true'
       run: |
         brew install mariadb-connector-c
-        echo PATH="/opt/homebrew/opt/mariadb-connector-c/bin:${PATH}" | tee -a $GITHUB_ENV
+        echo PATH="$(brew --prefix mariadb-connector-c)/bin:${PATH}" | tee -a $GITHUB_ENV
       shell: bash
 
     - name: Check MariaDB client (macOS)
@@ -41,8 +41,10 @@ runs:
       if: runner.os == 'macOS' && env.RMARIADB_CI_MYSQL_CLIENT == 'true'
       run: |
         brew install mysql-client
-        echo PATH="/usr/local/opt/mysql-client/bin:${PATH}" | tee -a $GITHUB_ENV
-        echo PKG_CONFIG_PATH="/usr/local/opt/mysql-client/lib/pkgconfig" | tee -a $GITHUB_ENV
+        # Homebrew lives under /opt/homebrew on arm64 and /usr/local on Intel.
+        prefix="$(brew --prefix mysql-client)"
+        echo PATH="${prefix}/bin:${PATH}" | tee -a $GITHUB_ENV
+        echo PKG_CONFIG_PATH="${prefix}/lib/pkgconfig" | tee -a $GITHUB_ENV
       shell: bash
 
     - name: Check MySQL client (macOS)

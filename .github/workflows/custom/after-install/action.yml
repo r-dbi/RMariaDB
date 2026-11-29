@@ -30,6 +30,22 @@ runs:
       with:
         mysql-version: "8.4"
 
+    # setup-mariadb also runs on macOS and may put MariaDB's bin directory,
+    # which has its own mysql_config, ahead of the PATH set in before-install.
+    - name: Prefer Homebrew MySQL client (macOS)
+      if: runner.os == 'macOS' && env.RMARIADB_CI_MYSQL_CLIENT == 'true'
+      run: |
+        prefix="$(brew --prefix mysql-client)"
+        echo "${prefix}/bin" | tee -a $GITHUB_PATH
+        export PATH="${prefix}/bin:${PATH}"
+        found="$(command -v mysql_config)"
+        echo "mysql_config: ${found}"
+        case "${found}" in
+          "${prefix}"/*) ;;
+          *) echo "mysql_config is not from ${prefix}" >&2; exit 1 ;;
+        esac
+      shell: bash
+
     - name: Install and check MariaDB client (Linux)
       # Bare `mariadb_config` segfaults with the `libmariadb-dev` shipped by
       # Ubuntu 26.04 (1:11.8.6-5ubuntu0.1), so query the individual settings
@@ -50,6 +66,17 @@ runs:
         mysql -e "CREATE DATABASE IF NOT EXISTS test; ALTER DATABASE test CHARACTER SET 'utf8'; FLUSH PRIVILEGES;"
         mysql -D mysql < tools/tz.sql
         mysql -e "SET GLOBAL time_zone = 'Europe/Zurich';"
+      shell: bash
+
+    - name: Check that the server flavor matches the matrix
+      run: |
+        version="$(mysql -e "SELECT VERSION()")"
+        echo "${version}"
+        if [ "${RMARIADB_CI_MYSQL_SERVER}" = "true" ]; then
+          if echo "${version}" | grep -qi mariadb; then echo "Expected MySQL, got MariaDB" >&2; exit 1; fi
+        else
+          if ! echo "${version}" | grep -qi mariadb; then echo "Expected MariaDB, got MySQL" >&2; exit 1; fi
+        fi
       shell: bash
 
     # Must happen after R is installed...
