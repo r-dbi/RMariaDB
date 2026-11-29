@@ -109,8 +109,10 @@ test_that("dbFetch() grows the data frame across parameter sets", {
 
   first <- dbFetch(rs, n = 3)
   rest <- dbFetch(rs)
-  expect_equal(first$x, 1:3)
-  expect_equal(rest$x, 4:250)
+  # MySQL servers type a bare `?` as VARCHAR (#638), MariaDB as the parameter:
+  # this test is about the row flow, not the placeholder type
+  expect_equal(as.integer(first$x), 1:3)
+  expect_equal(as.integer(rest$x), 4:250)
   expect_equal(rest$y, paste0("v", 4:250))
   expect_equal(dbGetRowCount(rs), 250)
   expect_true(dbHasCompleted(rs))
