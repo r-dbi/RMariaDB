@@ -158,3 +158,37 @@ test_that("a NULL column stays integer with an NA integer parameter (#604)", {
   expect_identical(out$n, NA_integer_)
   expect_identical(out$y, NA_integer_)
 })
+
+test_that("a stored procedure result follows the same rules for NULL columns (#618)", {
+  con <- mariadbDefault()
+  on.exit(dbDisconnect(con))
+  dbExecute(con, "DROP PROCEDURE IF EXISTS rmariadb_null_columns")
+  dbExecute(
+    con,
+    "CREATE PROCEDURE rmariadb_null_columns(IN x VARCHAR(10)) SELECT x AS x, NULL AS n"
+  )
+  on.exit(
+    dbExecute(con, "DROP PROCEDURE rmariadb_null_columns"),
+    add = TRUE,
+    after = FALSE
+  )
+
+  # The result metadata appears only after the execution.
+  # As for a SELECT, a NULL column is character
+  # only with a NULL character parameter.
+  # The connection is out of sync after a CALL (#276),
+  # so each call uses a fresh connection.
+  call_proc <- function(x) {
+    con_call <- mariadbDefault()
+    on.exit(dbDisconnect(con_call))
+    dbGetQuery(con_call, "CALL rmariadb_null_columns(?)", params = list(x))
+  }
+
+  out <- call_proc(NA_character_)
+  expect_identical(out$x, NA_character_)
+  expect_identical(out$n, NA_character_)
+
+  out <- call_proc("a")
+  expect_identical(out$x, "a")
+  expect_identical(out$n, NA_integer_)
+})

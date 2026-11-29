@@ -6,6 +6,7 @@
 #include "DbConnection.h"
 #include <mysqld_error.h>
 #include "MariaResult.h"
+#include "MariaAltrep.h"
 
 MariaResultPrep::MariaResultPrep(
   const DbConnectionPtr& pConn,
@@ -20,6 +21,7 @@ MariaResultPrep::MariaResultPrep(
       nParams_(0),
       bound_(false),
       complete_(false),
+      output_ready_(false),
       is_statement_(is_statement) {
   pStatement_ = mysql_stmt_init(pConn_->get_conn());
   if (pStatement_ == NULL) {
@@ -51,17 +53,8 @@ void MariaResultPrep::send_query(const std::string& sql) {
     bound_ = true;
   }
 
-  if (has_result()) {
-    // Query returns results, so cache column names and types
-    cache_metadata();
-    bindingOutput_.setup(pStatement_, types_);
-
-    unknown_types_.assign(nCols_, false);
-    MYSQL_FIELD* fields = mysql_fetch_fields(pSpec_);
-    for (int i = 0; i < nCols_; ++i) {
-      unknown_types_[i] = nParams_ > 0 && fields[i].type == MYSQL_TYPE_NULL;
-    }
-  }
+  // If the query returns results, cache column names and types
+  update_metadata(true);
 }
 
 void MariaResultPrep::close() {
@@ -86,6 +79,8 @@ void MariaResultPrep::execute() {
   }
   if (!has_result() && !is_statement_) {
     // try again after mysql_stmt_execute, in case pSpec_ == NULL
+    // The caller sets up names, types and the output binding
+    // with update_metadata().
     pSpec_ = mysql_stmt_result_metadata(pStatement_);
   }
   if (!has_result()) {
@@ -119,6 +114,8 @@ void MariaResultPrep::bind(const cpp11::list& params) {
     while (bindingInput_.bind_next_row()) {
       execute();
     }
+    // The metadata may become available only after mysql_stmt_execute()
+    update_metadata(true);
   }
 
   bound_ = true;
@@ -187,33 +184,40 @@ cpp11::list MariaResultPrep::fetch(int n_max) {
     }
     return df_create(types_, names_, 0);
   }
-
-  int n = (n_max < 0) ? 100 : n_max;
-  auto out = df_create(types_, names_, n);
-  if (n == 0) {
-    return out;
+  if (n_max == 0) {
+    // Plain vectors without S3 classes, as before the chunk store
+    return df_create(types_, names_, 0);
   }
 
+  // The data frame holds the only references to the chunk,
+  // so it is released when the last column is.
+  return df_from_chunk(fetch_chunk(n_max));
+}
+
+MariaChunkPtr MariaResultPrep::fetch_chunk(int n_max) {
+  if (!bound_) {
+    cpp11::stop("Query needs to be bound before fetching");
+  }
+
+  // The chunk takes the column metadata as it is at fetch time,
+  // as established by update_metadata() after the latest execution.
+  // Rows of later parameter sets have the same types,
+  // update_metadata() raises an error otherwise.
+  MariaChunkPtr chunk(new MariaChunk(info_));
+  if (!has_result() || n_max == 0) {
+    return chunk;
+  }
+
+  // Capped, so that a large n does not allocate for rows that never come
+  chunk->reserve(n_max < 0 ? 100 : std::min(n_max, 65536));
+
   int i = 0;
-
-  for (;;) {
-    if (i >= n && n_max > 0) {
-      break;
-    }
-
+  while (n_max < 0 || i < n_max) {
     if (!step()) {
       break;
     }
 
-    if (i >= n) {
-      n *= 2;
-      out = df_resize(out, n);
-    }
-
-    for (int j = 0; j < nCols_; ++j) {
-      // Rcout << i << "," << j << "\n";
-      bindingOutput_.set_list_value(out[j], i, j);
-    }
+    bindingOutput_.append_to(*chunk);
 
     ++i;
     if (i % 1024 == 0) {
@@ -221,14 +225,7 @@ cpp11::list MariaResultPrep::fetch(int n_max) {
     }
   }
 
-  // Trim back to what we actually used
-  if (i < n) {
-    out = df_resize(out, i);
-  }
-  // Set up S3 classes
-  df_s3(out, types_);
-
-  return out;
+  return chunk;
 }
 
 int MariaResultPrep::n_rows_affected() {
@@ -278,6 +275,7 @@ void MariaResultPrep::throw_error() {
 void MariaResultPrep::cache_metadata() {
   names_.clear();
   types_.clear();
+  info_.clear();
   nCols_ = mysql_num_fields(pSpec_);
   MYSQL_FIELD* fields = mysql_fetch_fields(pSpec_);
 
@@ -289,6 +287,21 @@ void MariaResultPrep::cache_metadata() {
     MariaFieldType type =
       variable_type_from_field_type(fields[i].type, binary, length1);
     types_.push_back(type);
+
+    MariaColumnInfo info;
+    info.name = fields[i].name;
+    info.field_type = fields[i].type;
+    info.flags = fields[i].flags;
+    info.length = fields[i].length;
+    info.decimals = fields[i].decimals;
+    info.charsetnr = fields[i].charsetnr;
+    info.type = type;
+    info_.push_back(info);
+  }
+
+  unknown_types_.assign(nCols_, false);
+  for (int i = 0; i < nCols_; ++i) {
+    unknown_types_[i] = nParams_ > 0 && fields[i].type == MYSQL_TYPE_NULL;
   }
 }
 
@@ -322,6 +335,15 @@ void MariaResultPrep::cache_metadata() {
 // The error leaves the column types as they were
 // and skips the remaining parameter sets,
 // so that a later dbFetch() returns no rows and a new dbBind() works.
+//
+// If the metadata appears only after an execution,
+// as for some statements without metadata at prepare time,
+// the first call caches the names and types of all columns,
+// treats the placeholder columns as for a first parameter set,
+// and then sets up the output binding once.
+// The column info for the chunks follows the types,
+// and is changed only for the first parameter set,
+// so that a chunk never mixes types.
 static bool is_null_column(const MYSQL_FIELD& field) {
   if (field.type == MYSQL_TYPE_NULL) {
     return true;
@@ -335,13 +357,25 @@ void MariaResultPrep::update_metadata(bool first_set) {
   if (!has_result()) {
     return;
   }
+  bool fresh = !output_ready_;
+  if (fresh) {
+    cache_metadata();
+    output_ready_ = true;
+    first_set = true;
+  }
   if (std::find(unknown_types_.begin(), unknown_types_.end(), true) ==
       unknown_types_.end()) {
+    if (fresh) {
+      bindingOutput_.setup(pStatement_, types_);
+    }
     return;
   }
 
   MYSQL_RES* spec = mysql_stmt_result_metadata(pStatement_);
   if (spec == NULL) {
+    if (fresh) {
+      bindingOutput_.setup(pStatement_, types_);
+    }
     return;
   }
   if (static_cast<int>(mysql_num_fields(spec)) != nCols_) {
@@ -398,7 +432,21 @@ void MariaResultPrep::update_metadata(bool first_set) {
     );
   }
 
-  if (types != types_) {
+  if (first_set) {
+    for (int i = 0; i < nCols_; ++i) {
+      if (!unknown_types_[i]) {
+        continue;
+      }
+      info_[i].field_type = fields[i].type;
+      info_[i].flags = fields[i].flags;
+      info_[i].length = fields[i].length;
+      info_[i].decimals = fields[i].decimals;
+      info_[i].charsetnr = fields[i].charsetnr;
+      info_[i].type = types[i];
+    }
+  }
+
+  if (fresh || types != types_) {
     types_ = types;
     bindingOutput_.setup(pStatement_, types_);
   }

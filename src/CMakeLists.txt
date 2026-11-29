@@ -10,8 +10,12 @@ add_library(RMariaDB
   DbResult.h
   DbResultImpl.h
   DbResultImplDecl.h
+  MariaAltrep.cpp
+  MariaAltrep.h
   MariaBinding.cpp
   MariaBinding.h
+  MariaChunk.cpp
+  MariaChunk.h
   MariaResult.cpp
   MariaResult.h
   MariaResultImpl.cpp
