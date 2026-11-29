@@ -138,7 +138,9 @@ bool MariaBinding::bind_next_row() {
           const long long us_per_day = 86400LL * 1000000LL;
           long long micros = ::llround(val * 1000000.0);
           long long days = micros / us_per_day;
-          if (micros % us_per_day < 0) days--;
+          if (micros % us_per_day < 0) {
+            days--;
+          }
           set_date_buffer(j, static_cast<int>(days));
           set_time_buffer(j, micros - days * us_per_day);
         }
