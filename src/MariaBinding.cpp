@@ -1,4 +1,5 @@
 #include "pch.h"
+#include <algorithm>
 #include <math.h>
 #include <stdlib.h>
 #include "MariaBinding.h"
@@ -188,6 +189,11 @@ bool MariaBinding::bind_next_row() {
 
   i++;
   return true;
+}
+
+// Whether the row bound last has a NULL parameter
+bool MariaBinding::has_null() const {
+  return std::find(is_null.begin(), is_null.end(), true) != is_null.end();
 }
 
 // Whether the row bound last has a NULL character or blob parameter

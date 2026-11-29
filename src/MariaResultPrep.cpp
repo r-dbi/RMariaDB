@@ -64,6 +64,9 @@ void MariaResultPrep::send_query(const std::string& sql) {
     for (int i = 0; i < nCols_; ++i) {
       unknown_types_[i] = nParams_ > 0 && fields[i].type == MYSQL_TYPE_NULL;
     }
+    prepare_types_ = types_;
+    prepare_typed_.assign(nCols_, false);
+    null_only_types_.assign(nCols_, -1);
   }
 }
 
@@ -136,13 +139,54 @@ void MariaResultPrep::bind(const cpp11::list& params) {
 // and converts the values of later executions to them,
 // so that 'abc' after 1.5 comes back as 0 (#638).
 // A statement prepared again types its results afresh.
+// It is prepared in a new handle,
+// so that a failure leaves the current statement as it was.
 void MariaResultPrep::reprepare() {
-  mysql_free_result(pSpec_);
-  pSpec_ = NULL;
-  if (mysql_stmt_prepare(pStatement_, sql_.data(), sql_.size()) != 0) {
-    throw_error();
+  // Rows of the previous binding that were not fetched
+  // keep the connection busy
+  mysql_stmt_free_result(pStatement_);
+
+  MYSQL_STMT* statement = mysql_stmt_init(pConn_->get_conn());
+  if (statement == NULL) {
+    cpp11::stop("Out of memory");
   }
-  pSpec_ = mysql_stmt_result_metadata(pStatement_);
+  if (mysql_stmt_prepare(statement, sql_.data(), sql_.size()) != 0) {
+    std::string error = mysql_stmt_error(statement);
+    unsigned int errno_ = mysql_stmt_errno(statement);
+    mysql_stmt_close(statement);
+    cpp11::stop("%s [%i]", error.c_str(), errno_);
+  }
+  MYSQL_RES* spec = mysql_stmt_result_metadata(statement);
+  if (spec == NULL ||
+      static_cast<int>(mysql_num_fields(spec)) != nCols_) {
+    if (spec != NULL) {
+      mysql_free_result(spec);
+    }
+    mysql_stmt_close(statement);
+    cpp11::stop("The number of result columns has changed after binding.");
+  }
+
+  mysql_free_result(pSpec_);
+  mysql_stmt_close(pStatement_);
+  pStatement_ = statement;
+  pSpec_ = spec;
+  bindingInput_.setup(pStatement_);
+  set_prepare_types();
+}
+
+void MariaResultPrep::set_prepare_types() {
+  MYSQL_FIELD* fields = mysql_fetch_fields(pSpec_);
+  for (int i = 0; i < nCols_; ++i) {
+    bool binary = fields[i].charsetnr == 63;
+    bool length1 = fields[i].length == 1;
+    bool is_unsigned = (fields[i].flags & UNSIGNED_FLAG) != 0;
+    prepare_types_[i] = variable_type_from_field_type(
+      fields[i].type,
+      binary,
+      length1,
+      is_unsigned
+    );
+  }
 }
 
 cpp11::list MariaResultPrep::get_column_info() {
@@ -167,6 +211,12 @@ bool MariaResultPrep::step() {
     }
     execute();
     update_metadata(false);
+  }
+
+  for (int i = 0; i < nCols_; ++i) {
+    if (null_only_types_[i] >= 0 && !bindingOutput_.is_null(i)) {
+      type_mismatch(i, static_cast<MariaFieldType>(null_only_types_[i]));
+    }
   }
 
   rowsFetched_++;
@@ -344,11 +394,41 @@ void MariaResultPrep::cache_metadata() {
 // because their rows are appended to the same data frame by fetch().
 // A column that holds only NULL in a later set is fine,
 // its values are read as NA.
+//
+// A NULL parameter can change the type of an expression over it,
+// as for `SELECT ? + 1` with an integer parameter,
+// which is BIGINT for a value but INT for NULL with a MariaDB server.
+// If the first set has a NULL parameter,
+// a column with a type at prepare time keeps that type,
+// as `? + 1` keeps DOUBLE,
+// and a later set may change it to a type
+// that the client library converts without loss,
+// such as an integer to DOUBLE or a string to a blob.
+// In a later set with a NULL parameter,
+// a column of another type is fine as long as its values are NULL.
+// (A MySQL server reports the prepare-time type
+// for a column that is just a placeholder and NULL in the first set,
+// so that such a column stays a string.)
 // Any other change of a column type is an error,
 // rather than a silent misreading of its values.
 // The error leaves the column types as they were
 // and skips the remaining parameter sets,
 // so that a later dbFetch() returns no rows and a new dbBind() works.
+// Whether the client library reads a value of type `from`
+// into a binding of type `to` without loss
+static bool converts_without_loss(MariaFieldType from, MariaFieldType to) {
+  switch (to) {
+  case MY_DBL:
+    return from == MY_INT32 || from == MY_INT64 || from == MY_LGL;
+  case MY_INT64:
+    return from == MY_INT32 || from == MY_LGL;
+  case MY_RAW:
+    return from == MY_STR;
+  default:
+    return false;
+  }
+}
+
 static bool is_null_column(const MYSQL_FIELD& field) {
   if (field.type == MYSQL_TYPE_NULL) {
     return true;
@@ -381,12 +461,15 @@ void MariaResultPrep::update_metadata(bool first_set) {
   mysql_free_result(spec);
 
   std::vector<MariaFieldType> types = types_;
+  bool null_param = bindingInput_.has_null();
   bool null_string_param = bindingInput_.has_null_string();
   int mismatch = -1;
+  std::fill(null_only_types_.begin(), null_only_types_.end(), -1);
 
   for (int i = 0; i < nCols_; ++i) {
     if (first_set) {
       fields_[i] = field_info(fields[i]);
+      prepare_typed_[i] = false;
     }
     if (unknown_types_[i] && is_null_column(fields[i])) {
       if (first_set) {
@@ -404,30 +487,39 @@ void MariaResultPrep::update_metadata(bool first_set) {
     bool binary = fields[i].charsetnr == 63;
     bool length1 = fields[i].length == 1;
     bool is_unsigned = (fields[i].flags & UNSIGNED_FLAG) != 0;
-    types[i] = variable_type_from_field_type(
+    MariaFieldType type = variable_type_from_field_type(
       fields[i].type,
       binary,
       length1,
       is_unsigned
     );
-    if (!first_set && types[i] != types_[i] && mismatch < 0) {
+    if (first_set) {
+      if (null_param && !unknown_types_[i]) {
+        types[i] = prepare_types_[i];
+        prepare_typed_[i] = true;
+      } else {
+        types[i] = type;
+      }
+      continue;
+    }
+    if (type == types_[i]) {
+      continue;
+    }
+    if (prepare_typed_[i] && converts_without_loss(type, types_[i])) {
+      continue;
+    }
+    if (null_param) {
+      null_only_types_[i] = type;
+      continue;
+    }
+    if (mismatch < 0) {
+      types[i] = type;
       mismatch = i;
     }
   }
 
   if (mismatch >= 0) {
-    // Skip the remaining parameter sets,
-    // so that no row is misread by a later dbFetch()
-    complete_ = true;
-    while (bindingInput_.bind_next_row()) {}
-    cpp11::stop(
-      "Column `%s` has type %s for this set of parameters, but %s for the "
-      "first one. "
-      "Bind parameters of the same types, or use a CAST() in the query.",
-      names_[mismatch].c_str(),
-      type_name(types[mismatch]).c_str(),
-      type_name(types_[mismatch]).c_str()
-    );
+    type_mismatch(mismatch, types[mismatch]);
   }
 
   // Always for the first set, reprepare() drops the output bindings
@@ -435,4 +527,21 @@ void MariaResultPrep::update_metadata(bool first_set) {
     types_ = types;
     bindingOutput_.setup(pStatement_, types_);
   }
+}
+
+// The error leaves the column types as they were
+// and skips the remaining parameter sets,
+// so that no row is misread by a later dbFetch()
+void MariaResultPrep::type_mismatch(int i, MariaFieldType type) {
+  complete_ = true;
+  std::fill(null_only_types_.begin(), null_only_types_.end(), -1);
+  while (bindingInput_.bind_next_row()) {}
+  cpp11::stop(
+    "Column `%s` has type %s for this set of parameters, but %s for the "
+    "first one. "
+    "Bind parameters of the same types, or use a CAST() in the query.",
+    names_[i].c_str(),
+    type_name(type).c_str(),
+    type_name(types_[i]).c_str()
+  );
 }

@@ -29,8 +29,16 @@ class MariaResultPrep : boost::noncopyable, public MariaResultImpl {
   std::vector<MariaFieldType> types_;
   std::vector<std::string> names_;
   std::vector<MariaFieldInfo> fields_;
-  // Columns of type NULL at prepare time, see update_metadata()
+  // See update_metadata():
+  // columns of type NULL at prepare time,
   std::vector<bool> unknown_types_;
+  // the types at prepare time,
+  std::vector<MariaFieldType> prepare_types_;
+  // columns that keep their type from prepare time for this binding,
+  std::vector<bool> prepare_typed_;
+  // and the type of each column in the current parameter set
+  // if it differs and the column may only hold NULL values, else -1
+  std::vector<int> null_only_types_;
   MariaBinding bindingInput_;
   MariaRow bindingOutput_;
 
@@ -59,6 +67,8 @@ public:
 private:
   void execute();
   void reprepare();
+  void set_prepare_types();
+  void NORET type_mismatch(int i, MariaFieldType type);
 
   bool has_result() const;
   bool step();
