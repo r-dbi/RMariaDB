@@ -29,7 +29,6 @@ public:
 
   void init_binding(const cpp11::list& params);
   bool bind_next_row();
-  bool has_null() const;
   bool has_null_string() const;
   bool type_changed() const;
 
