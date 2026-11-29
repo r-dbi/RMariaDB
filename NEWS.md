@@ -76,12 +76,12 @@
 - `dbBegin()`, `dbCommit()`, `dbExecute()`, `dbExistsTable()`, `dbRollback()` and `dbSendQuery()` on a disconnected connection
   fail with a clear error (#640).
 
+- `dbBind()` reads the result types after execution,
+  so that placeholder columns such as `SELECT ? AS x` keep their values (#618).
+
 - `dbBind()` accepts parameters whose names are all empty (#607).
 
 - `dbBind()` leaves the result unbound after a failed rebind, instead of out of sync (#620).
-
-- `dbBind()` reads the result types after execution,
-  so that placeholder columns such as `SELECT ? AS x` keep their values (#618).
 
 - Placeholder result columns take their types from each execution,
   so that doubles such as 1.5 are no longer returned as empty strings on MySQL,
@@ -103,8 +103,7 @@
 
 ## Documentation
 
-- The README states the goals and non-goals of the package (#560),
-  installs the development version with `pak::pak()` (#556),
+- The README installs the development version with `pak::pak()` (#556),
   and replaces dead links to the client libraries (#561).
 
 - `?"Client-flags"` explains `CLIENT_IGNORE_SPACE` for function names followed by a space (#649).
