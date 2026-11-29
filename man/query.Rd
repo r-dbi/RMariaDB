@@ -70,6 +70,15 @@ fetches and clears for you.
 For data manipulation queries (i.e. queries that do not return data, such as \code{UPDATE}, \code{DELETE}, etc.),
 \code{\link[DBI:dbSendStatement]{dbSendStatement()}} serves as a counterpart to \code{\link[DBI:dbSendQuery]{dbSendQuery()}}, while \code{\link[DBI:dbExecute]{dbExecute()}} corresponds to \code{\link[DBI:dbGetQuery]{dbGetQuery()}}.
 }
+\details{
+Fetched atomic columns are ALTREP vectors backed by the fetched data,
+which is converted to R values on access.
+\code{\link[=saveRDS]{saveRDS()}} and \code{\link[=serialize]{serialize()}} store them as plain vectors.
+As with other packages that use ALTREP,
+columns that are still alive when RMariaDB's shared library is unloaded,
+e.g. by \code{pkgload::load_all()} or \code{devtools::unload()},
+must not be used afterwards.
+}
 \examples{
 if (mariadbHasDefault()) {
   con <- dbConnect(RMariaDB::MariaDB(), dbname = "test")

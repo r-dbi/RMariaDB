@@ -358,6 +358,9 @@ static void set_common_methods(R_altrep_class_t cls) {
   R_set_altvec_Extract_subset_method(cls, column_extract_subset);
 }
 
+// The method tables point into this shared library.
+// Columns still alive when it is unloaded (pkgload::load_all(), devtools::unload())
+// crash R on their next access, as with other ALTREP packages.
 static void register_altrep_classes(DllInfo* dll) {
   altint_class = R_make_altinteger_class("mariadb_altint", "RMariaDB", dll);
   set_common_methods(altint_class);
