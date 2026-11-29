@@ -45,4 +45,5 @@ src\/RCS
 ^CMakeLists\.txt$
 ^vscode-.*build$
 ^\.clang-format$
+^\.clang-format-ignore$
 ^\.ccache$
