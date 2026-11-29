@@ -2,10 +2,20 @@ test_that("fetched atomic columns are lazy ALTREP vectors", {
   con <- mariadbDefault()
   withr::defer(dbDisconnect(con))
 
-  out <- dbGetQuery(
+  # Declared column types: MySQL types the literal 1 as BIGINT, MariaDB as INT
+  dbExecute(
     con,
-    "SELECT 1 AS i, 1.5 AS d, 'a' AS s, CAST(9999999999 AS SIGNED) AS bi, DATE '2024-01-02' AS dt"
+    paste(
+      "CREATE TEMPORARY TABLE test_fetch_altrep_lazy",
+      "(i INT, d DOUBLE, s VARCHAR(10), bi BIGINT, dt DATE)"
+    )
   )
+  dbExecute(
+    con,
+    "INSERT INTO test_fetch_altrep_lazy VALUES (1, 1.5, 'a', 9999999999, '2024-01-02')"
+  )
+
+  out <- dbGetQuery(con, "SELECT * FROM test_fetch_altrep_lazy")
 
   expect_identical(
     vapply(out, altrep_class_, character(1)),
@@ -115,14 +125,18 @@ test_that("subsetting ALTREP columns", {
   con <- mariadbDefault()
   withr::defer(dbDisconnect(con))
 
-  out <- dbGetQuery(
+  dbExecute(
+    con,
+    "CREATE TEMPORARY TABLE test_fetch_altrep_subset (id INT, a INT, b DOUBLE, c VARCHAR(10))"
+  )
+  dbExecute(
     con,
     paste(
-      "SELECT 1 AS a, 0.5 AS b, 'x' AS c UNION ALL",
-      "SELECT NULL, NULL, NULL UNION ALL",
-      "SELECT 3, 2.5, 'z'"
+      "INSERT INTO test_fetch_altrep_subset VALUES",
+      "(1, 1, 0.5, 'x'), (2, NULL, NULL, NULL), (3, 3, 2.5, 'z')"
     )
   )
+  out <- dbGetQuery(con, "SELECT a, b, c FROM test_fetch_altrep_subset ORDER BY id")
 
   expect_identical(out$a[c(3, 1)], c(3L, 1L))
   expect_identical(out$b[-1], c(NA, 2.5))
@@ -140,10 +154,15 @@ test_that("modifying a column changes neither other columns nor other references
   con <- mariadbDefault()
   withr::defer(dbDisconnect(con))
 
-  out <- dbGetQuery(
+  dbExecute(
     con,
-    "SELECT 1 AS a, 0.5 AS b, 'x' AS c UNION ALL SELECT 2, 1.5, 'y'"
+    "CREATE TEMPORARY TABLE test_fetch_altrep_modify (id INT, a INT, b DOUBLE, c VARCHAR(10))"
   )
+  dbExecute(
+    con,
+    "INSERT INTO test_fetch_altrep_modify VALUES (1, 1, 0.5, 'x'), (2, 2, 1.5, 'y')"
+  )
+  out <- dbGetQuery(con, "SELECT a, b, c FROM test_fetch_altrep_modify ORDER BY id")
   a <- out$a
   c <- out$c
 
@@ -169,13 +188,21 @@ test_that("saveRDS() and readRDS() roundtrip to plain vectors", {
   con <- mariadbDefault()
   withr::defer(dbDisconnect(con))
 
-  out <- dbGetQuery(
+  dbExecute(
     con,
     paste(
-      "SELECT 1 AS a, 0.5 AS b, 'x' AS c, CAST(5 AS SIGNED) AS d, TIME '01:00:00' AS e",
-      "UNION ALL SELECT NULL, NULL, NULL, NULL, NULL"
+      "CREATE TEMPORARY TABLE test_fetch_altrep_rds",
+      "(id INT, a INT, b DOUBLE, c VARCHAR(10), d BIGINT, e TIME)"
     )
   )
+  dbExecute(
+    con,
+    paste(
+      "INSERT INTO test_fetch_altrep_rds VALUES",
+      "(1, 1, 0.5, 'x', 5, '01:00:00'), (2, NULL, NULL, NULL, NULL, NULL)"
+    )
+  )
+  out <- dbGetQuery(con, "SELECT a, b, c, d, e FROM test_fetch_altrep_rds ORDER BY id")
   path <- withr::local_tempfile(fileext = ".rds")
   saveRDS(out, path)
   back <- readRDS(path)
@@ -188,10 +215,16 @@ test_that("saveRDS() and readRDS() roundtrip to plain vectors", {
 test_that("columns survive dbClearResult(), dbDisconnect() and gc()", {
   con <- mariadbDefault()
 
-  rs <- dbSendQuery(
+  dbExecute(
     con,
-    "SELECT 1 AS a, 'x' AS b UNION ALL SELECT 2, 'y' UNION ALL SELECT 3, 'z'"
+    "CREATE TEMPORARY TABLE test_fetch_altrep_survive (id INT, a INT, b VARCHAR(10))"
   )
+  dbExecute(
+    con,
+    "INSERT INTO test_fetch_altrep_survive VALUES (1, 1, 'x'), (2, 2, 'y'), (3, 3, 'z')"
+  )
+
+  rs <- dbSendQuery(con, "SELECT a, b FROM test_fetch_altrep_survive ORDER BY id")
   first <- dbFetch(rs, n = 1)
   second <- dbFetch(rs)
   dbClearResult(rs)
@@ -211,10 +244,15 @@ test_that("a materialized column releases the chunk", {
   con <- mariadbDefault()
   withr::defer(dbDisconnect(con))
 
-  out <- dbGetQuery(
+  dbExecute(
     con,
-    "SELECT 1 AS a, 'x' AS b, 0.5 AS c UNION ALL SELECT 2, 'y', NULL"
+    "CREATE TEMPORARY TABLE test_fetch_altrep_release (id INT, a INT, b VARCHAR(10), c DOUBLE)"
   )
+  dbExecute(
+    con,
+    "INSERT INTO test_fetch_altrep_release VALUES (1, 1, 'x', 0.5), (2, 2, 'y', NULL)"
+  )
+  out <- dbGetQuery(con, "SELECT a, b, c FROM test_fetch_altrep_release ORDER BY id")
   a <- out$a
   b <- out$b
   # Each ALTREP column holds one reference to the chunk,
