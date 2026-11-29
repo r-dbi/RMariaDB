@@ -133,9 +133,14 @@ bool MariaBinding::bind_next_row() {
           set_date_buffer(j, static_cast<int>(::floor(val)));
           clear_time_buffer(j);
         } else {
-          double days = ::floor(val / 86400.0);
+          // Round to the nearest microsecond before splitting off the date,
+          // so that a carry can roll over into the next day.
+          const long long us_per_day = 86400LL * 1000000LL;
+          long long micros = ::llround(val * 1000000.0);
+          long long days = micros / us_per_day;
+          if (micros % us_per_day < 0) days--;
           set_date_buffer(j, static_cast<int>(days));
-          set_time_buffer(j, val - days * 86400.0);
+          set_time_buffer(j, micros - days * us_per_day);
         }
         bindings[j].buffer_length = sizeof(MYSQL_TIME);
         bindings[j].buffer = &time_buffers[j];
@@ -148,7 +153,7 @@ bool MariaBinding::bind_next_row() {
       } else {
         double val = REAL(col)[i];
         clear_date_buffer(j);
-        set_time_buffer(j, val);
+        set_time_buffer(j, ::llround(val * 1000000.0));
         bindings[j].buffer_length = sizeof(MYSQL_TIME);
         bindings[j].buffer = &time_buffers[j];
       }
@@ -212,23 +217,18 @@ void MariaBinding::clear_time_buffer(int j) {
   time_buffers[j].neg = 0;
 }
 
-void MariaBinding::set_time_buffer(int j, double time) {
+void MariaBinding::set_time_buffer(int j, long long micros) {
   bool neg = false;
-  if (time < 0) {
+  if (micros < 0) {
     neg = true;
-    time = -time;
+    micros = -micros;
   }
-  double whole_seconds = ::trunc(time);
-  double frac_seconds = time - whole_seconds;
-  double whole_minutes = ::trunc(time / 60.0);
-  double seconds = whole_seconds - whole_minutes * 60.0;
-  double hours = ::trunc(time / 3600.0);
-  double minutes = whole_minutes - hours * 60.0;
+  const long long whole_seconds = micros / 1000000LL;
+  const long long whole_minutes = whole_seconds / 60LL;
 
-  time_buffers[j].hour = static_cast<unsigned int>(hours);
-  time_buffers[j].minute = static_cast<unsigned int>(minutes);
-  time_buffers[j].second = static_cast<unsigned int>(seconds);
-  time_buffers[j].second_part =
-    static_cast<unsigned long>(frac_seconds * 1000000.0);
+  time_buffers[j].hour = static_cast<unsigned int>(whole_minutes / 60LL);
+  time_buffers[j].minute = static_cast<unsigned int>(whole_minutes % 60LL);
+  time_buffers[j].second = static_cast<unsigned int>(whole_seconds % 60LL);
+  time_buffers[j].second_part = static_cast<unsigned long>(micros % 1000000LL);
   time_buffers[j].neg = neg;
 }
