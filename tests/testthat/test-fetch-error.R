@@ -1,6 +1,10 @@
 test_that("an error during a fetch reports the server's message (#603)", {
   con <- mariadbDefault()
   on.exit(dbDisconnect(con))
+  skip_if_mysql_server(
+    con,
+    "MySQL server: can't reopen a TEMPORARY table (#638)"
+  )
 
   dbExecute(con, "CREATE TEMPORARY TABLE t603 (a INT)")
   dbExecute(con, "INSERT INTO t603 VALUES (1), (2), (3), (4), (5), (6)")

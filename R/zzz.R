@@ -1,7 +1,7 @@
 .onLoad <- function(libname, pkgname) {
-  driver_init();
+  driver_init()
 }
 
 .onUnload <- function(libname, pkgname) {
-  driver_done();
+  driver_done()
 }
