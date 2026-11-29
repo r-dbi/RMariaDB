@@ -54,6 +54,9 @@
 #'   This capability is disabled by default on the server side for recent versions of MySQL Server.
 #' @param bigint The R type that 64-bit integer types should be mapped to,
 #'   default is [bit64::integer64], which allows the full range of 64 bit integers.
+#'   This applies to BIGINT columns only:
+#'   INT UNSIGNED columns, and expressions the server types as INT UNSIGNED such as `CONNECTION_ID()` and `CRC32()`,
+#'   are returned as numeric, which holds their full range exactly.
 #' @param timeout Connection timeout, in seconds.
 #'   Use `Inf` or a negative value for no timeout.
 #' @param timezone (optional) time zone for the connection,
