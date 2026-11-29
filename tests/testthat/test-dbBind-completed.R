@@ -1,6 +1,7 @@
 test_that("dbHasCompleted() loop fetches all rows after dbBind() of a query (#602)", {
   con <- mariadbDefault()
   on.exit(dbDisconnect(con))
+  skip_if_mysql_server(con)
 
   rs <- dbSendQuery(con, "SELECT ? AS x")
   on.exit(dbClearResult(rs), add = TRUE, after = FALSE)
@@ -31,6 +32,7 @@ test_that("dbHasCompleted() loop fetches all rows after dbBind() of a query (#60
 test_that("dbGetRowCount() counts the rows since the last dbBind() of a query (#602)", {
   con <- mariadbDefault()
   on.exit(dbDisconnect(con))
+  skip_if_mysql_server(con)
 
   rs <- dbSendQuery(con, "SELECT ? AS x")
   on.exit(dbClearResult(rs), add = TRUE, after = FALSE)

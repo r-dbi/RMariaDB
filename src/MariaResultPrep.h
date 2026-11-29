@@ -61,6 +61,8 @@ private:
   bool has_result() const;
   bool step();
   bool fetch_row();
+  // Fails if close() has run, as from R code called during a fetch.
+  void check_open() const;
   void NORET throw_error();
 
 private:
