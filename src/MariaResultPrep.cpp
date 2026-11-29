@@ -335,6 +335,9 @@ void MariaResultPrep::cache_metadata() {
 // keeps the column a string.
 // Otherwise, as for `SELECT NULL` or an NA integer parameter,
 // the column is read as integer, the type of an all-NULL column.
+// With MySQL, a NULL parameter keeps the type of the previous execution,
+// so a column that is NULL in the first parameter set stays a string.
+// MySQL also gives a BIGINT column for an integer parameter (#638).
 //
 // For the first parameter set of a dbBind(),
 // the column types and the output bindings follow the new metadata.

@@ -157,11 +157,14 @@ test_that("a type change between parameter sets leaves the result usable (#604)"
   con <- mariadbDefault()
   on.exit(dbDisconnect(con))
 
+  # Before dbSendQuery(), another query would cancel the result
+  mariadb <- is_mariadb_server(con)
+
   res <- dbSendQuery(con, "SELECT IF(?, ?, ?) AS x")
   on.exit(dbClearResult(res), add = TRUE, after = FALSE)
 
   dbBind(res, list(c(1L, 0L), c(1L, NA), c(NA, "a")))
-  if (is_mariadb_server(con)) {
+  if (mariadb) {
     expect_error(dbFetch(res), "has type string for this set of parameters")
     expect_identical(dbFetch(res)$x, integer())
     expect_true(dbHasCompleted(res))
