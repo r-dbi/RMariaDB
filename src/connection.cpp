@@ -59,6 +59,7 @@ bool connection_valid(cpp11::external_pointer<DbConnectionPtr> con_) {
 
 [[cpp11::register]]
 void connection_release(cpp11::external_pointer<DbConnectionPtr> con_) {
+  clear_deferred_warnings();
   if (!connection_valid(con_)) {
     cpp11::warning("Already disconnected");
     return;

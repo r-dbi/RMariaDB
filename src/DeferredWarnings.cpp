@@ -8,6 +8,10 @@ void defer_warning(const std::string& msg) {
   deferred_warnings.push_back(msg);
 }
 
+void clear_deferred_warnings() {
+  deferred_warnings.clear();
+}
+
 void raise_deferred_warnings() {
   // Take ownership first, so that the queue is empty
   // even if a warning is turned into an error.

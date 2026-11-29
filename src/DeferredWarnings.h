@@ -11,6 +11,11 @@
 // after the C++ work is done, just before returning to R.
 void defer_warning(const std::string& msg);
 
+// Drops the warnings left by an earlier call that failed before signaling.
+// Call at the start of each entry point that signals deferred warnings,
+// so that they never surface in an unrelated later call.
+void clear_deferred_warnings();
+
 // Signals and clears all warnings queued by the current call.
 // Call only when no C++ object state is touched afterwards:
 // a calling handler may free it, and with options(warn = 2)
