@@ -16,8 +16,8 @@ altrep_chunk_use_count_ <- function(x) {
   .Call(`_RMariaDB_altrep_chunk_use_count_`, x)
 }
 
-connection_create <- function(host, user, password, db, port, unix_socket, client_flag, group, default_file, ssl_key, ssl_cert, ssl_ca, ssl_capath, ssl_cipher, timeout, reconnect) {
-  .Call(`_RMariaDB_connection_create`, host, user, password, db, port, unix_socket, client_flag, group, default_file, ssl_key, ssl_cert, ssl_ca, ssl_capath, ssl_cipher, timeout, reconnect)
+connection_create <- function(host, user, password, db, port, unix_socket, client_flag, group, default_file, ssl_key, ssl_cert, ssl_ca, ssl_capath, ssl_cipher, ssl_mode, timeout, reconnect) {
+  .Call(`_RMariaDB_connection_create`, host, user, password, db, port, unix_socket, client_flag, group, default_file, ssl_key, ssl_cert, ssl_ca, ssl_capath, ssl_cipher, ssl_mode, timeout, reconnect)
 }
 
 connection_valid <- function(con_) {

@@ -25,7 +25,26 @@
 \description{
 Use for the \code{client.flag} argument to \code{\link[DBI:dbConnect]{dbConnect()}}, multiple flags can be combined with \code{+} or \code{\link[=bitwOr]{bitwOr()}}.
 The flags are provided for completeness.
-To enforce SSL for the DB connection, add the flag \code{CLIENT_SSL}.
+}
+\details{
+To control TLS, use the \code{ssl.mode} argument to \link[=dbConnect,MariaDBDriver-method]{dbConnect()}
+instead of the flags \code{CLIENT_SSL} and \code{CLIENT_SSL_VERIFY_SERVER_CERT}.
+With the MySQL client library, \code{CLIENT_SSL} corresponds to \code{ssl.mode = "required"}.
+With MariaDB Connector/C, \code{CLIENT_SSL} requests TLS but keeps the default verification of the server certificate,
+which Connector/C 3.4 and later turn on.
+If verification is off and the server does not support TLS,
+Connector/C falls back to an unencrypted connection.
+\code{CLIENT_SSL_VERIFY_SERVER_CERT} corresponds to \code{ssl.mode = "verify_identity"} with both libraries.
+}
+\details{
+By default, the server rejects some built-in functions, such as \code{EXTRACT} and \code{COUNT},
+if a space separates the function name from the opening parenthesis, as in \verb{SELECT EXTRACT (YEAR FROM date_col)}.
+The error is a syntax error (1064).
+Add the flag \code{CLIENT_IGNORE_SPACE} to make the server ignore such spaces for the connection.
+Alternatively, run \verb{SET SESSION sql_mode = CONCAT(@@sql_mode, ',IGNORE_SPACE')} after connecting.
+With this setting, the names of built-in functions become reserved words,
+so a table or column with such a name must be quoted with backticks.
+See \url{https://mariadb.com/kb/en/sql-mode/#ignore_space} for details.
 }
 \examples{
 \dontrun{
@@ -34,8 +53,12 @@ library(RMariaDB)
 con1 <- dbConnect(MariaDB(), client.flag = CLIENT_COMPRESS)
 con2 <- dbConnect(
   MariaDB(),
-  client.flag = bitwOr(CLIENT_COMPRESS, CLIENT_SSL)
+  client.flag = bitwOr(CLIENT_COMPRESS, CLIENT_FOUND_ROWS)
 )
+
+# Allow a space between a function name and the opening parenthesis
+con3 <- dbConnect(MariaDB(), client.flag = CLIENT_IGNORE_SPACE)
+dbGetQuery(con3, "SELECT EXTRACT (YEAR FROM DATE '2024-01-15') AS y")
 }
 
 }

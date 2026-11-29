@@ -18,6 +18,7 @@ cpp11::external_pointer<DbConnectionPtr> connection_create(
   const cpp11::sexp& ssl_ca,
   const cpp11::sexp& ssl_capath,
   const cpp11::sexp& ssl_cipher,
+  const cpp11::sexp& ssl_mode,
   int timeout,
   bool reconnect
 ) {
@@ -40,6 +41,7 @@ cpp11::external_pointer<DbConnectionPtr> connection_create(
       ssl_ca,
       ssl_capath,
       ssl_cipher,
+      ssl_mode,
       timeout,
       reconnect
     );

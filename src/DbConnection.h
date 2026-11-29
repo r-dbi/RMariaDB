@@ -35,6 +35,7 @@ public:
     const cpp11::sexp& ssl_ca,
     const cpp11::sexp& ssl_capath,
     const cpp11::sexp& ssl_cipher,
+    const cpp11::sexp& ssl_mode,
     int timeout,
     bool reconnect
   );
