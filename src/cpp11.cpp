@@ -6,14 +6,14 @@
 #include <R_ext/Visibility.h>
 
 // MariaAltrep.cpp
-SEXP uint64_to_character_(SEXP x);
+cpp11::strings uint64_to_character_(SEXP x);
 extern "C" SEXP _RMariaDB_uint64_to_character_(SEXP x) {
   BEGIN_CPP11
     return cpp11::as_sexp(uint64_to_character_(cpp11::as_cpp<cpp11::decay_t<SEXP>>(x)));
   END_CPP11
 }
 // MariaAltrep.cpp
-SEXP uint64_to_integer64_(SEXP x);
+cpp11::list uint64_to_integer64_(SEXP x);
 extern "C" SEXP _RMariaDB_uint64_to_integer64_(SEXP x) {
   BEGIN_CPP11
     return cpp11::as_sexp(uint64_to_integer64_(cpp11::as_cpp<cpp11::decay_t<SEXP>>(x)));

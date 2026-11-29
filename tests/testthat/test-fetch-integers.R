@@ -123,11 +123,90 @@ test_that("subsetting mariadb_uint64 keeps the exact values", {
   )
 
   # Modifying a copy leaves the original exact,
-  # the copy works on its doubles
+  # the copy uses its doubles for the modified elements only
   y <- x
   y[1] <- 5
-  expect_identical(as.character(y), c("5", "9007199254740992", NA, values[4]))
+  expect_identical(as.character(y), c("5", values[-1]))
   expect_identical(as.character(x), values)
+})
+
+test_that("mariadb_uint64 stays exact after operations that request writable data", {
+  con <- mariadbDefault()
+  withr::defer(dbDisconnect(con))
+
+  values <- c("18446744073709551615", "9007199254740993", NA, "5")
+  dbExecute(con, "CREATE TEMPORARY TABLE test_fetch_uint64_writable (id INT, x BIGINT UNSIGNED)")
+  dbExecute(
+    con,
+    paste(
+      "INSERT INTO test_fetch_uint64_writable VALUES",
+      "(1, 18446744073709551615), (2, 9007199254740993), (3, NULL), (4, 5)"
+    )
+  )
+
+  x <- dbGetQuery(con, "SELECT x FROM test_fetch_uint64_writable ORDER BY id")$x
+
+  c(x)
+  range(x, na.rm = TRUE)
+  cumsum(x)
+  ifelse(x > 1, x, 0)
+  unlist(list(x))
+  which.max(x)
+  cbind(x)
+  expect_identical(as.character(x), values)
+  expect_output(print(x), "18446744073709551615", fixed = TRUE)
+  expect_identical(bit64::as.integer64(x[2]), bit64::as.integer64(values[2]))
+
+  # Modified elements use the doubles,
+  # those that are not integers in [0, 2^64) give NA
+  y <- x
+  y[2] <- 7
+  y[3] <- 3
+  y[4] <- 1.5
+  expect_identical(as.character(y), c(values[1], "7", "3", NA))
+  expect_identical(as.character(x), values)
+  y[1] <- 2^65
+  expect_identical(as.character(y)[1], NA_character_)
+  expect_warning(
+    expect_identical(bit64::as.integer64(y), bit64::as.integer64(c(NA, 7, 3, 1))),
+    "1 value(s) of 2^63 or above",
+    fixed = TRUE
+  )
+
+  # Without stored values, the doubles are formatted exactly
+  z <- structure(c(2^64, 2^63, 2^53 + 2, -1, NA), class = c("mariadb_uint64", "numeric"))
+  expect_identical(
+    as.character(z),
+    c(NA, "9223372036854775808", "9007199254740994", NA, NA)
+  )
+})
+
+test_that("subsets of mariadb_uint64 do not keep the fetched data alive", {
+  con <- mariadbDefault()
+  withr::defer(dbDisconnect(con))
+
+  dbExecute(con, "CREATE TEMPORARY TABLE test_fetch_uint64_release (id INT, x BIGINT UNSIGNED, s LONGTEXT)")
+  dbExecute(
+    con,
+    "INSERT INTO test_fetch_uint64_release VALUES (1, 18446744073709551615, 'a'), (2, 9007199254740993, 'b')"
+  )
+
+  out <- dbGetQuery(con, "SELECT x, s FROM test_fetch_uint64_release ORDER BY id")
+  s <- out$s
+  expect_identical(altrep_chunk_use_count_(s), 2L)
+
+  x <- out$x
+  y <- x[1]
+  z <- x
+  z[2] <- 3
+  expect_identical(altrep_chunk_use_count_(y), 0L)
+  expect_identical(altrep_chunk_use_count_(z), 0L)
+
+  rm(x, out)
+  gc()
+  expect_identical(altrep_chunk_use_count_(s), 1L)
+  expect_identical(as.character(y), "18446744073709551615")
+  expect_identical(as.character(z), c("18446744073709551615", "3"))
 })
 
 test_that("bigint = applies to BIGINT", {

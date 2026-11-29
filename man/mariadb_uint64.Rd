@@ -47,9 +47,10 @@ and \code{NA} with a warning for values of 2^63 and above.
 \item Subsetting with \code{[} keeps the class and the exact values.
 }
 
-The exact values are kept as long as the vector is not modified.
+Where elements are modified, the methods use the new doubles instead.
+Values that are not integers in the range from 0 to 2^64 - 1 give \code{NA}
+with \code{as.character()}.
 Arithmetic and \code{c()} return plain doubles.
-After assignment to elements, the methods work on the rounded doubles.
 \code{\link[=saveRDS]{saveRDS()}} stores the rounded doubles.
 
 The other \code{bigint} values map \verb{BIGINT UNSIGNED} columns

@@ -15,9 +15,10 @@
 #'   and `NA` with a warning for values of 2^63 and above.
 #' - Subsetting with `[` keeps the class and the exact values.
 #'
-#' The exact values are kept as long as the vector is not modified.
+#' Where elements are modified, the methods use the new doubles instead.
+#' Values that are not integers in the range from 0 to 2^64 - 1 give `NA`
+#' with `as.character()`.
 #' Arithmetic and `c()` return plain doubles.
-#' After assignment to elements, the methods work on the rounded doubles.
 #' [saveRDS()] stores the rounded doubles.
 #'
 #' The other `bigint` values map `BIGINT UNSIGNED` columns
@@ -45,11 +46,6 @@ NULL
 #' @export
 as.character.mariadb_uint64 <- function(x, ...) {
   out <- uint64_to_character_(x)
-  if (is.null(out)) {
-    # No exact values available, the doubles are integers
-    out <- sprintf("%.0f", unclass(x))
-    out[is.na(x)] <- NA_character_
-  }
   names(out) <- names(x)
   out
 }
@@ -83,8 +79,8 @@ print.mariadb_uint64 <- function(x, ...) {
 }
 
 # Arithmetic and comparison work on the doubles and return plain vectors.
-# They operate on unclassed copies, which read the same storage,
-# so that the internal code does not detach the original from its storage.
+# They operate on unclassed copies,
+# so that the operators do not dispatch to this method again.
 #' @rdname mariadb_uint64
 #' @param e1,e2 Operands.
 #' @export
@@ -106,9 +102,6 @@ Ops.mariadb_uint64 <- function(e1, e2) {
 #' @export
 as.integer64.mariadb_uint64 <- function(x, ...) {
   out <- uint64_to_integer64_(x)
-  if (is.null(out)) {
-    return(as.integer64(unclass(x)))
-  }
   if (out$n_overflow > 0) {
     warning(
       out$n_overflow,
