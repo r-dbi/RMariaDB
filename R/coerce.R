@@ -99,12 +99,15 @@ time_to_finite <- function(value) {
     if (is.null(labels)) {
       labels <- rep("", length(bad))
     }
-    labels <- ifelse(nzchar(labels), paste0("`", labels, "`"), paste0("#", bad))
-    stop(
+    labels <- ifelse(
+      !is.na(labels) & nzchar(labels),
+      paste0("`", labels, "`"),
+      paste0("#", bad)
+    )
+    stopc(
       "Can't represent ", sum(n_out_of_range), " time value(s) in column(s) ",
       paste(labels, collapse = ", "),
-      ": the absolute value must not exceed ", format(max_time_seconds), " seconds.",
-      call. = FALSE
+      ": the absolute value must not exceed ", format(max_time_seconds), " seconds."
     )
   }
   value
