@@ -292,3 +292,24 @@ test_that("dbWriteTable() with load_data_local_infile handles POSIXlt non-finite
   res <- dbGetQuery(con, "SELECT CAST(ts AS CHAR) AS ts FROM bind_infile_lt ORDER BY i")
   expect_equal(res$ts, c(NA, "1970-01-01 00:00:00.000000"))
 })
+
+test_that("dbWriteTable(overwrite = TRUE) keeps the old table on out-of-range times (#613)", {
+  skip_on_cran()
+  con <- tryCatch(
+    mariadb_default(timezone = "UTC"),
+    error = function(e) skip("No default MariaDB database")
+  )
+  on.exit(dbDisconnect(con), add = TRUE)
+
+  name <- "bind_overwrite_keep"
+  dbWriteTable(con, name, data.frame(a = 1:3, b = c("x", "y", "z")), overwrite = TRUE)
+  on.exit(dbRemoveTable(con, name, fail_if_missing = FALSE), add = TRUE)
+
+  new <- data.frame(ts = .POSIXct(c(0, 1e13), tz = "UTC"))
+  expect_error(dbWriteTable(con, name, new, overwrite = TRUE))
+
+  expect_equal(
+    dbReadTable(con, name),
+    data.frame(a = 1:3, b = c("x", "y", "z"))
+  )
+})
