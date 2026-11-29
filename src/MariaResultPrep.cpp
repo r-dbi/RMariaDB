@@ -242,7 +242,7 @@ void MariaResultPrep::throw_error() {
     if (conn != NULL && mysql_errno(conn) != 0) {
       cpp11::stop("%s [%i]", mysql_error(conn), mysql_errno(conn));
     }
-    cpp11::stop("Error fetching row");
+    cpp11::stop("Unknown error");
   }
 
   cpp11::stop(
