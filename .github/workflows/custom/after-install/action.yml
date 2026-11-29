@@ -21,12 +21,12 @@ runs:
     # MariaDB 12.3 (default) and 11.8, MySQL 8.4 only.
     # 11.8 and 8.4 are also available on the other runner images in the matrix.
     - uses: ankane/setup-mariadb@v1
-      if: (matrix.config.mysql_server == '') || ! matrix.config.mysql_server
+      if: env.RMARIADB_CI_MYSQL_SERVER != 'true'
       with:
         mariadb-version: "11.8"
 
     - uses: ankane/setup-mysql@v1
-      if: matrix.config.mysql_server
+      if: env.RMARIADB_CI_MYSQL_SERVER == 'true'
       with:
         mysql-version: "8.4"
 
@@ -34,7 +34,7 @@ runs:
       # Bare `mariadb_config` segfaults with the `libmariadb-dev` shipped by
       # Ubuntu 26.04 (1:11.8.6-5ubuntu0.1), so query the individual settings
       # that `configure` uses instead.
-      if: runner.os == 'Linux' && ((matrix.config.mysql_client == '') || ! matrix.config.mysql_client)
+      if: runner.os == 'Linux' && env.RMARIADB_CI_MYSQL_CLIENT != 'true'
       run: |
         sudo apt-get purge -y libmysqlclient-dev
         sudo apt-get update -y
@@ -50,6 +50,60 @@ runs:
         mysql -e "CREATE DATABASE IF NOT EXISTS test; ALTER DATABASE test CHARACTER SET 'utf8'; FLUSH PRIVILEGES;"
         mysql -D mysql < tools/tz.sql
         mysql -e "SET GLOBAL time_zone = 'Europe/Zurich';"
+      shell: bash
+
+    - name: Check that the server flavor matches the matrix
+      run: |
+        version="$(mysql -e "SELECT VERSION()")"
+        echo "${version}"
+        case "${version}" in
+          *[Mm]ari[Aa][Dd][Bb]*) flavor=MariaDB ;;
+          *) flavor=MySQL ;;
+        esac
+        if [ "${RMARIADB_CI_MYSQL_SERVER}" = "true" ]; then expected=MySQL; else expected=MariaDB; fi
+        if [ "${flavor}" != "${expected}" ]; then
+          echo "Expected ${expected}, got ${flavor}" >&2
+          exit 1
+        fi
+      shell: bash
+
+    # MariaDB's root@localhost authenticates via unix_socket,
+    # which libmysqlclient (Homebrew mysql-client) does not support.
+    # Create a password user and point the `[rs-dbi]` group of ~/.my.cnf at it.
+    # `mysql_native_password` is the only plugin that MariaDB servers and
+    # libmysqlclient have in common
+    # (MySQL 9+ ships it as a separate client plugin in `plugin_dir`).
+    # The password is a throwaway CI credential on an ephemeral runner, not a secret.
+    - name: Create password-authenticated test user (macOS, MySQL client)
+      if: runner.os == 'macOS' && env.RMARIADB_CI_MYSQL_CLIENT == 'true'
+      run: |
+        mysql -e "CREATE USER IF NOT EXISTS 'rmariadb'@'localhost' IDENTIFIED VIA mysql_native_password USING PASSWORD('rmariadb'); CREATE USER IF NOT EXISTS 'rmariadb'@'127.0.0.1' IDENTIFIED VIA mysql_native_password USING PASSWORD('rmariadb'); GRANT ALL ON *.* TO 'rmariadb'@'localhost'; GRANT ALL ON *.* TO 'rmariadb'@'127.0.0.1'; FLUSH PRIVILEGES;"
+        cat >> ~/.my.cnf <<'CNF'
+        [rs-dbi]
+        user=rmariadb
+        password=rmariadb
+        host=127.0.0.1
+        port=3306
+        CNF
+        ls "$(brew --prefix mysql-client)/lib/plugin" || true
+      shell: bash
+
+    # Runs after the server-side setup above, which needs the MariaDB CLI
+    # (root uses unix_socket auth, which the MySQL 9 client cannot use).
+    # setup-mariadb also runs on macOS and may put MariaDB's bin directory,
+    # which has its own mysql_config, ahead of the PATH set in before-install.
+    - name: Prefer Homebrew MySQL client (macOS)
+      if: runner.os == 'macOS' && env.RMARIADB_CI_MYSQL_CLIENT == 'true'
+      run: |
+        prefix="$(brew --prefix mysql-client)"
+        echo "${prefix}/bin" | tee -a "$GITHUB_PATH"
+        export PATH="${prefix}/bin:${PATH}"
+        found="$(command -v mysql_config || true)"
+        echo "mysql_config: ${found}"
+        case "${found}" in
+          "${prefix}"/*) ;;
+          *) echo "mysql_config is not from ${prefix}" >&2; exit 1 ;;
+        esac
       shell: bash
 
     # Must happen after R is installed...
