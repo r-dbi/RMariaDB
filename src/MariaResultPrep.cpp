@@ -362,6 +362,8 @@ void MariaResultPrep::cache_metadata() {
 // got its type only from a NULL parameter.
 // It stays a string when a later set reports another type,
 // the client library converts those values to strings.
+// A later binary type is still an error:
+// its bytes are not text and cannot be read as a string.
 // Any other change of a placeholder column is an error,
 // rather than a silent misreading of its values.
 // (Columns with a type known at prepare time are converted
@@ -426,7 +428,8 @@ void MariaResultPrep::update_metadata(bool first_set) {
     if (first_set || types[i] == types_[i]) {
       continue;
     }
-    if (mysql_server_ && types_[i] == MY_STR && first_set_null_[i]) {
+    if (mysql_server_ && types_[i] == MY_STR && first_set_null_[i] &&
+        types[i] != MY_RAW) {
       types[i] = MY_STR;
     } else if (mismatch < 0) {
       mismatch = i;
