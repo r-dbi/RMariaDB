@@ -73,9 +73,12 @@ numeric_to_finite <- function(value) {
 max_time_seconds <- 9.2e12
 
 time_to_finite <- function(value, warn = FALSE) {
-  is_time <- vlapply(value, inherits, c("POSIXct", "difftime", "Date"))
+  is_time <- vlapply(value, inherits, c("POSIXct", "POSIXlt", "difftime", "Date"))
   n_out_of_range <- 0L
   value[is_time] <- lapply(value[is_time], function(x) {
+    if (inherits(x, "POSIXlt")) {
+      x <- as.POSIXct(x)
+    }
     seconds <- if (inherits(x, "Date")) {
       as.numeric(x) * 86400
     } else if (inherits(x, "difftime")) {

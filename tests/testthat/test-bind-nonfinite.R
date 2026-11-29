@@ -113,7 +113,7 @@ test_that("dbWriteTable() with load_data_local_infile writes non-finite times as
     dbWriteTable(con, "bind_infile_write", df, temporary = TRUE, field.types = c(
       i = "INTEGER", ts = "DATETIME(6)", tm = "TIME(6)", d = "DATE", dt = "TIME(6)"
     )),
-    NA
+    "8 time value"
   )
 
   res <- dbGetQuery(
@@ -155,4 +155,22 @@ test_that("dbAppendTable() with load_data_local_infile writes non-finite times a
   expect_equal(res$ts, c(NA, NA, "1970-01-01 00:00:00.000000"))
   expect_equal(res$tm, c(NA, NA, "00:00:00.000000"))
   expect_equal(res$d, c(NA, NA, "1970-01-01"))
+})
+
+test_that("dbWriteTable() with load_data_local_infile handles POSIXlt non-finite times (#613)", {
+  skip_on_cran()
+  con <- infile_connection()
+  on.exit(dbDisconnect(con))
+
+  df <- data.frame(i = 1:2)
+  df$ts <- as.POSIXlt(.POSIXct(c(Inf, 0), tz = "UTC"))
+
+  expect_warning(
+    dbWriteTable(con, "bind_infile_lt", df, temporary = TRUE, field.types = c(
+      i = "INTEGER", ts = "DATETIME(6)"
+    )),
+    NA
+  )
+  res <- dbGetQuery(con, "SELECT CAST(ts AS CHAR) AS ts FROM bind_infile_lt ORDER BY i")
+  expect_equal(res$ts, c(NA, "1970-01-01 00:00:00.000000"))
 })

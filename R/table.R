@@ -32,6 +32,9 @@ NULL
 
 db_append_table <- function(conn, name, value, warn_factor = TRUE, safe = TRUE, transact = TRUE) {
   path <- tempfile("RMariaDB", fileext = ".tsv")
+  # POSIXlt is a list, convert before is_list is computed
+  is_lt <- vlapply(value, inherits, "POSIXlt")
+  value[is_lt] <- lapply(value[is_lt], as.POSIXct)
   is_list <- vlapply(value, is.list)
   colnames <- dbQuoteIdentifier(conn, names(value))
   if (any(is_list)) {
@@ -112,7 +115,7 @@ csv_quote <- function(x, warn_factor, conn) {
   old <- options(digits.secs = 6)
   on.exit(options(old))
 
-  x <- time_to_finite(x, warn = warn_factor)
+  x <- time_to_finite(x, warn = TRUE)
   x[] <- lapply(x, csv_quote_one, conn)
   factor_to_string(x, warn = warn_factor)
 }
