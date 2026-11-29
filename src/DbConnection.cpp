@@ -14,11 +14,15 @@ DbConnection::~DbConnection() {
     // A result keeps its connection alive,
     // so disconnect() finds no result here
     // and queues nothing for the current call.
-    defer_pending_warning(
-      "A connection from an earlier operation was garbage-collected "
-      "without dbDisconnect(): "
-      "call dbDisconnect() when finished working with a connection"
-    );
+    try {
+      defer_pending_warning(
+        "A connection from an earlier operation was garbage-collected "
+        "without dbDisconnect(): "
+        "call dbDisconnect() when finished working with a connection"
+      );
+    } catch (...) {
+      // A destructor must not throw, not even std::bad_alloc.
+    }
     disconnect();
   }
 }
