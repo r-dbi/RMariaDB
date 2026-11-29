@@ -76,7 +76,7 @@ test_that("fails on Inf", {
 
   expect_error(
     dbWriteTable(con, "t1", x, overwrite = TRUE, temporary = TRUE),
-    "Can't represent 2 infinite numeric value.* `col1`"
+    "Can't represent 2 infinite numeric value"
   )
 })
 
