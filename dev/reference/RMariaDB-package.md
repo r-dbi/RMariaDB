@@ -11,8 +11,6 @@ Useful links:
 
 - <https://github.com/r-dbi/RMariaDB>
 
-- <https://downloads.mariadb.org/connector-c/>
-
 - Report bugs at <https://github.com/r-dbi/RMariaDB/issues>
 
 ## Author

@@ -51,7 +51,28 @@
 </h1></div>
 <!-- badges: start -->
 
-<p>RMariaDB is a database interface and MariaDB driver for R. This version is aimed at full compliance with the <a href="https://cran.r-project.org/package=DBI/vignettes/spec.html" class="external-link">DBI specification</a>, as a replacement for the old <a href="https://cran.r-project.org/package=RMySQL" class="external-link">RMySQL</a> package.</p>
+<p>RMariaDB is a database interface and MariaDB driver for R. This version is aimed at full compliance with the <a href="https://dbi.r-dbi.org/articles/spec.html" class="external-link">DBI specification</a>, as the successor to the <a href="https://cran.r-project.org/package=RMySQL" class="external-link">RMySQL</a> package.</p>
+<div class="section level2">
+<h2 id="goals-and-non-goals">Goals and non-goals<a class="anchor" aria-label="anchor" href="#goals-and-non-goals"></a>
+</h2>
+<p>RMariaDB aims to:</p>
+<ul>
+<li>implement the <a href="https://dbi.r-dbi.org/articles/spec.html" class="external-link">DBI specification</a> for MariaDB and MySQL, and to keep proving it by running the <code>DBItest</code> suite as part of its own tests</li>
+<li>take over from RMySQL as the R interface to MySQL and MariaDB</li>
+<li>speak to both MariaDB and MySQL servers, which differ in SQL dialect and in other details</li>
+<li>map MariaDB types to R types that do not lose information: 64-bit integers via <code>bit64</code>, binary columns via <code>blob</code>, and date-time columns with an explicit connection time zone</li>
+<li>support parameterised queries through <code><a href="https://dbi.r-dbi.org/reference/dbBind.html" class="external-link">dbBind()</a></code> and the <code>params</code> argument, so that values never have to be pasted into the SQL string</li>
+</ul>
+<p>It is explicitly not trying to:</p>
+<ul>
+<li>define what the database interface looks like: the generics, their semantics and the specification are DBI’s, this package supplies the MariaDB implementation</li>
+<li>translate R code into SQL: queries are handed to <code><a href="https://dbi.r-dbi.org/reference/dbSendQuery.html" class="external-link">dbSendQuery()</a></code> and friends as SQL strings</li>
+<li>carry forward the RMySQL extensions that DBI does not define: <code>dbApply()</code>, <code>dbMoreResults()</code> and <code>dbNextResults()</code> were removed as finished experiments</li>
+<li>bundle a client library: the package is built against MariaDB Connector/C or <code>libmysqlclient</code>, which has to be installed on the system</li>
+<li>store your credentials: connection parameters come from <code><a href="https://dbi.r-dbi.org/reference/dbConnect.html" class="external-link">dbConnect()</a></code> or a MariaDB option file, and passwords are better kept in something like <code>keyring</code>
+</li>
+</ul>
+</div>
 <div class="section level2">
 <h2 id="hello-world">Hello World<a class="anchor" aria-label="anchor" href="#hello-world"></a>
 </h2>
@@ -95,49 +116,47 @@
 <code class="sourceCode R"><span><span class="co"># install.packages("pak")</span></span>
 <span><span class="fu">pak</span><span class="fu">::</span><span class="fu"><a href="https://pak.r-lib.org/reference/pak.html" class="external-link">pak</a></span><span class="op">(</span><span class="st">"r-dbi/DBI"</span><span class="op">)</span></span>
 <span><span class="fu">pak</span><span class="fu">::</span><span class="fu"><a href="https://pak.r-lib.org/reference/pak.html" class="external-link">pak</a></span><span class="op">(</span><span class="st">"r-dbi/RMariaDB"</span><span class="op">)</span></span></code></pre></div>
-<p>Discussions associated with DBI and related database packages take place on <a href="https://stat.ethz.ch/mailman/listinfo/r-sig-db" class="external-link">R-SIG-DB</a>. The website <a href="https://db.rstudio.com/" class="external-link">Databases using R</a> describes the tools and best practices in this ecosystem.</p>
-<p>Installation from source on Linux or OS X currently requires <a href="https://downloads.mariadb.org/connector-c/" class="external-link"><code>MariaDB Connector/C</code></a>, preferably in version 2.3.4/3.0.3 or later. With older versions, character and blob columns do not work reliably. Alternatively, Oracle’s <a href="https://packages.debian.org/buster/default-libmysqlclient-dev" class="external-link">libmysqlclient</a> can be used.</p>
+<p>Discussions associated with DBI and related database packages take place on <a href="https://stat.ethz.ch/mailman/listinfo/r-sig-db" class="external-link">R-SIG-DB</a>. The website <a href="https://solutions.posit.co/connections/db/" class="external-link">Databases using R</a> describes the tools and best practices in this ecosystem.</p>
+<p>Installation from source on Linux or OS X currently requires <a href="https://mariadb.org/download/?t=connector&amp;p=connector-c" class="external-link"><code>MariaDB Connector/C</code></a>, preferably in version 2.3.4/3.0.3 or later. With older versions, character and blob columns do not work reliably. Alternatively, Oracle’s <a href="https://packages.debian.org/stable/default-libmysqlclient-dev" class="external-link">libmysqlclient</a> can be used.</p>
 <div class="section level3">
 <h3 id="connectorc">Connector/C<a class="anchor" aria-label="anchor" href="#connectorc"></a>
 </h3>
 <p>On recent <strong>Debian</strong> or <strong>Ubuntu</strong> install <a href="https://packages.debian.org/testing/libmariadb-dev" class="external-link">libmariadb-dev</a>.</p>
-<pre><code>sudo apt-get install -y libmariadb-dev</code></pre>
+<div class="sourceCode" id="cb4"><pre class="sourceCode R"><code class="sourceCode r"><span id="cb4-1"><a href="#cb4-1" tabindex="-1"></a>sudo apt<span class="sc">-</span>get install <span class="sc">-</span>y libmariadb<span class="sc">-</span>dev</span></code></pre></div>
 <p>On <strong>Fedora</strong>, <strong>CentOS</strong> or <strong>RHEL</strong> we need <a href="https://src.fedoraproject.org/rpms/mariadb" class="external-link">mariadb-devel</a>:</p>
-<pre><code>sudo yum install mariadb-devel</code></pre>
+<div class="sourceCode" id="cb5"><pre class="sourceCode R"><code class="sourceCode r"><span id="cb5-1"><a href="#cb5-1" tabindex="-1"></a>sudo yum install mariadb<span class="sc">-</span>devel</span></code></pre></div>
 <p>On <strong>OS X</strong> use <a href="https://github.com/Homebrew/homebrew-core/blob/master/Formula/m/mariadb-connector-c.rb" class="external-link">mariadb-connector-c</a> from Homebrew:</p>
-<pre><code>brew install mariadb-connector-c</code></pre>
+<div class="sourceCode" id="cb6"><pre class="sourceCode R"><code class="sourceCode r"><span id="cb6-1"><a href="#cb6-1" tabindex="-1"></a>brew install mariadb<span class="sc">-</span>connector<span class="sc">-</span>c</span></code></pre></div>
 </div>
 <div class="section level3">
 <h3 id="mysql-client-library">MySQL client library<a class="anchor" aria-label="anchor" href="#mysql-client-library"></a>
 </h3>
-<p>On recent <strong>Debian</strong> or <strong>Ubuntu</strong> install <a href="https://packages.debian.org/buster/default-libmysqlclient-dev" class="external-link">libmysqlclient-dev</a>.</p>
-<pre><code>sudo apt-get install -y libmysqlclient-dev</code></pre>
-<p>On <strong>Fedora</strong>, <strong>CentOS</strong> or <strong>RHEL</strong> we need mysql-devel, see <a href="https://apps.fedoraproject.org/packages/mysql-devel" class="external-link uri">https://apps.fedoraproject.org/packages/mysql-devel</a>:</p>
-<pre><code>sudo yum install mysql-devel</code></pre>
+<p>On recent <strong>Debian</strong> or <strong>Ubuntu</strong> install <a href="https://packages.debian.org/stable/default-libmysqlclient-dev" class="external-link">libmysqlclient-dev</a>.</p>
+<div class="sourceCode" id="cb7"><pre class="sourceCode R"><code class="sourceCode r"><span id="cb7-1"><a href="#cb7-1" tabindex="-1"></a>sudo apt<span class="sc">-</span>get install <span class="sc">-</span>y libmysqlclient<span class="sc">-</span>dev</span></code></pre></div>
+<p>On <strong>Fedora</strong>, <strong>CentOS</strong> or <strong>RHEL</strong> we need <code>mysql-devel</code>:</p>
+<div class="sourceCode" id="cb8"><pre class="sourceCode R"><code class="sourceCode r"><span id="cb8-1"><a href="#cb8-1" tabindex="-1"></a>sudo yum install mysql<span class="sc">-</span>devel</span></code></pre></div>
 <p>Follow <a href="https://dev.mysql.com/doc/mysql-yum-repo-quick-guide/en/" class="external-link">instructions</a> to enable the MySQL yum repository if the above command attempts to install MariaDB files.</p>
 <p>On <strong>OS X</strong> use <a href="https://github.com/Homebrew/homebrew-core/blob/master/Formula/m/mysql-connector-c++.rb" class="external-link">mysql-connector-c</a> from Homebrew:</p>
-<pre><code>brew install mysql-connector-c++</code></pre>
+<div class="sourceCode" id="cb9"><pre class="sourceCode R"><code class="sourceCode r"><span id="cb9-1"><a href="#cb9-1" tabindex="-1"></a>brew install mysql<span class="sc">-</span>connector<span class="sc">-</span>c<span class="sc">++</span></span></code></pre></div>
 </div>
 </div>
 <div class="section level2">
 <h2 id="mariadb-configuration-file">MariaDB configuration file<a class="anchor" aria-label="anchor" href="#mariadb-configuration-file"></a>
 </h2>
 <p>Instead of specifying a username and password in calls to <code><a href="https://dbi.r-dbi.org/reference/dbConnect.html" class="external-link">dbConnect()</a></code>, it’s better to set up a MariaDB configuration file that names the databases that you connect to most commonly. This file should live in <code>~/.my.cnf</code> and look like:</p>
-<pre><code>[database_name]
-option1=value1
-option2=value2</code></pre>
+<div class="sourceCode" id="cb10"><pre class="sourceCode R"><code class="sourceCode r"><span id="cb10-1"><a href="#cb10-1" tabindex="-1"></a>[database_name]</span>
+<span id="cb10-2"><a href="#cb10-2" tabindex="-1"></a>option1<span class="ot">=</span>value1</span>
+<span id="cb10-3"><a href="#cb10-3" tabindex="-1"></a>option2<span class="ot">=</span>value2</span></code></pre></div>
 <p>If you want to run the examples, you’ll need to set the proper options in the <code>[rs-dbi]</code> group of any MariaDB option file, such as /etc/my.cnf or the .my.cnf file in your home directory. For a default single user install of MariaDB, the following code should work:</p>
-<pre><code>[rs-dbi]
-database="test"
-user="root"
-password=""</code></pre>
+<div class="sourceCode" id="cb11"><pre class="sourceCode R"><code class="sourceCode r"><span id="cb11-1"><a href="#cb11-1" tabindex="-1"></a>[rs<span class="sc">-</span>dbi]</span>
+<span id="cb11-2"><a href="#cb11-2" tabindex="-1"></a>database<span class="ot">=</span><span class="st">"test"</span></span>
+<span id="cb11-3"><a href="#cb11-3" tabindex="-1"></a>user<span class="ot">=</span><span class="st">"root"</span></span>
+<span id="cb11-4"><a href="#cb11-4" tabindex="-1"></a>password<span class="ot">=</span><span class="st">""</span></span></code></pre></div>
 </div>
 <div class="section level2">
 <h2 id="acknowledgements">Acknowledgements<a class="anchor" aria-label="anchor" href="#acknowledgements"></a>
 </h2>
 <p>Many thanks to Christoph M. Friedrich, John Heuer, Kurt Hornik, Torsten Hothorn, Saikat Debroy, Matthew Kelly, Brian D. Ripley, Mikhail Kondrin, Jake Luciani, Jens Nieschulze, Deepayan Sarkar, Louis Springer, Duncan Temple Lang, Luis Torgo, Arend P. van der Veen, Felix Weninger, J. T. Lindgren, Crespin Miller, and Michal Okonlewski, Seth Falcon and Paul Gilbert for comments, suggestions, bug reports, and patches to the original <a href="https://cran.r-project.org/package=RMySQL" class="external-link">RMySQL</a> package, and to all contributors (of <a href="https://github.com/r-dbi/RMariaDB/graphs/contributors" class="external-link">code</a> and discussions) to this package.</p>
-<hr>
-<p>Please note that the ‘RMariaDB’ project is released with a <a href="https://rmariadb.r-dbi.org/CODE_OF_CONDUCT.html">Contributor Code of Conduct</a>. By contributing to this project, you agree to abide by its terms.</p>
 </div>
 </div>
   </main><aside class="col-md-3"><div class="links">
