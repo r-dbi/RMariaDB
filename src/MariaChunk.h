@@ -28,7 +28,7 @@ struct MariaColumnInfo {
 // and either a fixed-width buffer with the bytes as bound
 // (4 or 8 bytes, or a MYSQL_TIME)
 // or a variable-length byte buffer with n + 1 offsets.
-// Rows that are NULL take zero bytes in the fixed-width buffer
+// Rows that are NULL take `width` zero bytes in the fixed-width buffer
 // and an empty range in the variable-length buffer.
 //
 // The chunk does not create or touch any R object,
