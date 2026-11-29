@@ -1,12 +1,12 @@
 #include "pch.h"
 
+#include <algorithm>
+
 #include "MariaResultPrep.h"
 #include "DbConnection.h"
 #include <mysqld_error.h>
 #include "MariaResult.h"
 #include "MariaAltrep.h"
-
-#include <algorithm>
 
 MariaResultPrep::MariaResultPrep(
   const DbConnectionPtr& pConn,
@@ -53,7 +53,8 @@ void MariaResultPrep::send_query(const std::string& sql) {
     bound_ = true;
   }
 
-  setup_output();
+  // If the query returns results, cache column names and types
+  update_metadata(true);
 }
 
 void MariaResultPrep::close() {
@@ -78,10 +79,9 @@ void MariaResultPrep::execute() {
   }
   if (!has_result() && !is_statement_) {
     // try again after mysql_stmt_execute, in case pSpec_ == NULL
+    // The caller sets up names, types and the output binding
+    // with update_metadata().
     pSpec_ = mysql_stmt_result_metadata(pStatement_);
-    // The metadata is available only now, so set up names, types and the output
-    // binding.
-    setup_output();
   }
   if (!has_result()) {
     rowsAffected_ += mysql_stmt_affected_rows(pStatement_);
@@ -89,17 +89,33 @@ void MariaResultPrep::execute() {
 }
 
 void MariaResultPrep::bind(const cpp11::list& params) {
+  // Unbound until the execution below succeeds,
+  // so that a failed rebind does not leave the result out of sync (#614).
+  bound_ = false;
   rowsAffected_ = 0;
+  rowsFetched_ = 0;
 
   bindingInput_.setup(pStatement_);
   bindingInput_.init_binding(params);
 
   if (has_result()) {
-    complete_ = true;
+    // Execute the first row of parameters now,
+    // so that dbHasCompleted() is FALSE until the results are fetched.
+    // step() executes the remaining rows.
+    // Only after the execution does the server report
+    // the actual types of the result columns (#604).
+    if (bindingInput_.bind_next_row()) {
+      execute();
+      update_metadata(true);
+    } else {
+      complete_ = true;
+    }
   } else {
     while (bindingInput_.bind_next_row()) {
       execute();
     }
+    // The metadata may become available only after mysql_stmt_execute()
+    update_metadata(true);
   }
 
   bound_ = true;
@@ -107,7 +123,6 @@ void MariaResultPrep::bind(const cpp11::list& params) {
 
 cpp11::list MariaResultPrep::get_column_info() {
   using namespace cpp11::literals;
-  setup_output();
   cpp11::writable::strings names(nCols_), types(nCols_);
   for (int i = 0; i < nCols_; i++) {
     names[i] = names_[i];
@@ -127,6 +142,7 @@ bool MariaResultPrep::step() {
       return false;
     }
     execute();
+    update_metadata(false);
   }
 
   rowsFetched_++;
@@ -159,7 +175,6 @@ cpp11::list MariaResultPrep::fetch(int n_max) {
   if (!bound_) {
     cpp11::stop("Query needs to be bound before fetching");
   }
-  setup_output();
   if (!has_result()) {
     if (names_.size() == 0) {
       cpp11::warning(
@@ -184,9 +199,10 @@ MariaChunkPtr MariaResultPrep::fetch_chunk(int n_max) {
     cpp11::stop("Query needs to be bound before fetching");
   }
 
-  setup_output();
-
-  // The chunk takes the column metadata as it is at fetch time.
+  // The chunk takes the column metadata as it is at fetch time,
+  // as established by update_metadata() after the latest execution.
+  // Rows of later parameter sets have the same types,
+  // update_metadata() raises an error otherwise.
   MariaChunkPtr chunk(new MariaChunk(info_));
   if (!has_result() || n_max == 0) {
     return chunk;
@@ -244,19 +260,10 @@ void MariaResultPrep::throw_error() {
   );
 }
 
-void MariaResultPrep::setup_output() {
-  // The metadata may become available only after mysql_stmt_execute().
-  if (!has_result() || output_ready_) {
-    return;
-  }
-
-  // Query returns results, so cache column names and types
-  cache_metadata();
-  bindingOutput_.setup(pStatement_, types_);
-  output_ready_ = true;
-}
-
 void MariaResultPrep::cache_metadata() {
+  names_.clear();
+  types_.clear();
+  info_.clear();
   nCols_ = mysql_num_fields(pSpec_);
   MYSQL_FIELD* fields = mysql_fetch_fields(pSpec_);
 
@@ -278,5 +285,150 @@ void MariaResultPrep::cache_metadata() {
     info.charsetnr = fields[i].charsetnr;
     info.type = type;
     info_.push_back(info);
+  }
+
+  unknown_types_.assign(nCols_, false);
+  for (int i = 0; i < nCols_; ++i) {
+    unknown_types_[i] = nParams_ > 0 && fields[i].type == MYSQL_TYPE_NULL;
+  }
+}
+
+// At prepare time, the server reports MYSQL_TYPE_NULL
+// for a result column that is just a placeholder, as in `SELECT ? AS x`.
+// The actual type is known only after mysql_stmt_execute() (#604),
+// so the metadata of these columns is read again after each execution.
+// All other columns keep the type reported at prepare time,
+// even if an execution reports a different one,
+// as for `SELECT ? + 1` with an integer parameter.
+//
+// With some servers, a NULL parameter gives a column of type NULL
+// or a zero-length binary string, whatever the type of the R vector.
+// If the first parameter set has a NULL character or blob parameter,
+// such a column is read as character,
+// so that NA in the first row of a character parameter
+// keeps the column a string.
+// Otherwise, as for `SELECT NULL` or an NA integer parameter,
+// the column is read as integer, the type of an all-NULL column.
+//
+// For the first parameter set of a dbBind(),
+// the column types and the output bindings follow the new metadata.
+// The types of all further parameter sets must agree with the first one,
+// because their rows are appended to the same data frame by fetch().
+// A column that holds only NULL in a later set is fine,
+// its values are read as NA.
+// Any other change of a placeholder column is an error,
+// rather than a silent misreading of its values.
+// (Columns with a type known at prepare time are converted
+// by the client library as before, without this check.)
+// The error leaves the column types as they were
+// and skips the remaining parameter sets,
+// so that a later dbFetch() returns no rows and a new dbBind() works.
+//
+// If the metadata appears only after an execution,
+// as for some statements without metadata at prepare time,
+// the first call caches the names and types of all columns
+// and sets up the output binding.
+// The column info for the chunks follows the types,
+// and is changed only for the first parameter set,
+// so that a chunk never mixes types.
+static bool is_null_column(const MYSQL_FIELD& field) {
+  if (field.type == MYSQL_TYPE_NULL) {
+    return true;
+  }
+  bool string =
+    field.type == MYSQL_TYPE_STRING || field.type == MYSQL_TYPE_VAR_STRING;
+  return string && field.charsetnr == 63 && field.length == 0;
+}
+
+void MariaResultPrep::update_metadata(bool first_set) {
+  if (!has_result()) {
+    return;
+  }
+  if (!output_ready_) {
+    cache_metadata();
+    bindingOutput_.setup(pStatement_, types_);
+    output_ready_ = true;
+    return;
+  }
+  if (std::find(unknown_types_.begin(), unknown_types_.end(), true) ==
+      unknown_types_.end()) {
+    return;
+  }
+
+  MYSQL_RES* spec = mysql_stmt_result_metadata(pStatement_);
+  if (spec == NULL) {
+    return;
+  }
+  if (static_cast<int>(mysql_num_fields(spec)) != nCols_) {
+    mysql_free_result(spec);
+    cpp11::stop("The number of result columns has changed after binding.");
+  }
+
+  // Copy the fields and free the metadata before computing the types,
+  // so that an error (or a warning turned error) cannot leak it.
+  // Only the type, charset and length of the copies are used,
+  // their string members point into the freed metadata.
+  MYSQL_FIELD* spec_fields = mysql_fetch_fields(spec);
+  std::vector<MYSQL_FIELD> fields(spec_fields, spec_fields + nCols_);
+  mysql_free_result(spec);
+
+  std::vector<MariaFieldType> types = types_;
+  bool null_string_param = bindingInput_.has_null_string();
+  int mismatch = -1;
+
+  for (int i = 0; i < nCols_; ++i) {
+    if (!unknown_types_[i]) {
+      continue;
+    }
+    if (is_null_column(fields[i])) {
+      if (first_set) {
+        types[i] =
+          null_string_param
+            ? MY_STR
+            : variable_type_from_field_type(MYSQL_TYPE_NULL, false, false);
+      }
+      continue;
+    }
+
+    bool binary = fields[i].charsetnr == 63;
+    bool length1 = fields[i].length == 1;
+    types[i] = variable_type_from_field_type(fields[i].type, binary, length1);
+    if (!first_set && types[i] != types_[i] && mismatch < 0) {
+      mismatch = i;
+    }
+  }
+
+  if (mismatch >= 0) {
+    // Skip the remaining parameter sets,
+    // so that no row is misread by a later dbFetch()
+    complete_ = true;
+    while (bindingInput_.bind_next_row()) {}
+    cpp11::stop(
+      "Column `%s` has type %s for this set of parameters, but %s for the "
+      "first one. "
+      "Bind parameters of the same types, or use a CAST() in the query.",
+      names_[mismatch].c_str(),
+      type_name(types[mismatch]).c_str(),
+      type_name(types_[mismatch]).c_str()
+    );
+  }
+
+  if (first_set) {
+    for (int i = 0; i < nCols_; ++i) {
+      if (!unknown_types_[i]) {
+        continue;
+      }
+      info_[i].field_type = fields[i].type;
+      info_[i].flags = fields[i].flags;
+      info_[i].length = fields[i].length;
+      info_[i].decimals = fields[i].decimals;
+      info_[i].charsetnr = fields[i].charsetnr;
+      info_[i].type = types[i];
+    }
+  }
+
+  if (types != types_) {
+    types_ = types;
+    bindingOutput_.setup(pStatement_, types_);
   }
 }
