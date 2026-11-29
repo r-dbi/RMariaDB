@@ -22,14 +22,14 @@ runs:
       shell: bash
 
     - name: Install MariaDB client (macOS)
-      if: runner.os == 'macOS' && ((matrix.config.mysql_client == '' ) || ! matrix.config.mysql_client)
+      if: runner.os == 'macOS' && env.RMARIADB_CI_MYSQL_CLIENT != 'true'
       run: |
         brew install mariadb-connector-c
-        echo PATH="/opt/homebrew/opt/mariadb-connector-c/bin:${PATH}" | tee -a $GITHUB_ENV
+        echo PATH="$(brew --prefix mariadb-connector-c)/bin:${PATH}" | tee -a $GITHUB_ENV
       shell: bash
 
     - name: Check MariaDB client (macOS)
-      if: runner.os == 'macOS' && ((matrix.config.mysql_client == '' ) || ! matrix.config.mysql_client)
+      if: runner.os == 'macOS' && env.RMARIADB_CI_MYSQL_CLIENT != 'true'
       run: |
         brew install mariadb-connector-c
         mariadb_config --version
@@ -38,15 +38,23 @@ runs:
       shell: bash
 
     - name: Install MySQL client (macOS)
-      if: runner.os == 'macOS' && ((matrix.config.mysql_client != '' ) || matrix.config.mysql_client)
+      if: runner.os == 'macOS' && env.RMARIADB_CI_MYSQL_CLIENT == 'true'
       run: |
         brew install mysql-client
-        echo PATH="/usr/local/opt/mysql-client/bin:${PATH}" | tee -a $GITHUB_ENV
-        echo PKG_CONFIG_PATH="/usr/local/opt/mysql-client/lib/pkgconfig" | tee -a $GITHUB_ENV
+        # Homebrew lives under /opt/homebrew on arm64 and /usr/local on Intel.
+        prefix="$(brew --prefix mysql-client)"
+        echo PATH="${prefix}/bin:${PATH}" | tee -a $GITHUB_ENV
+        echo PKG_CONFIG_PATH="${prefix}/lib/pkgconfig" | tee -a $GITHUB_ENV
+        # `mysql_config --libs` lists -lzstd -lssl -lcrypto without any -L
+        # for them; Apple's ld honors LIBRARY_PATH.
+        # openssl@3 is keg-only, so its lib directory is added explicitly.
+        brew install zstd openssl@3
+        libpath="$(brew --prefix)/lib:$(brew --prefix openssl@3)/lib"
+        echo LIBRARY_PATH="${libpath}${LIBRARY_PATH:+:$LIBRARY_PATH}" | tee -a $GITHUB_ENV
       shell: bash
 
     - name: Check MySQL client (macOS)
-      if: runner.os == 'macOS' && ((matrix.config.mysql_client != '' ) || matrix.config.mysql_client)
+      if: runner.os == 'macOS' && env.RMARIADB_CI_MYSQL_CLIENT == 'true'
       run: |
         echo $PATH
         which mysql_config
@@ -61,14 +69,12 @@ runs:
     # `ankane/setup-mariadb` expects the image's MySQL to still be there
     # so that it can stop it before installing MariaDB.
 
-    - name: Define client restrictons
-      run: |
-        echo "RMARIADB_FORCE_MARIADBCONFIG=${{ matrix.config.RMARIADB_FORCE_MARIADBCONFIG }}" | tee -a $GITHUB_ENV
-        echo "RMARIADB_FORCE_MYSQLCONFIG=${{ matrix.config.RMARIADB_FORCE_MYSQLCONFIG }}" | tee -a $GITHUB_ENV
-      shell: bash
+    # RMARIADB_FORCE_MARIADBCONFIG, RMARIADB_FORCE_MYSQLCONFIG
+    # and RMARIADB_CI_MYSQL_* come from the `env` field of the test matrix
+    # (.github/versions-matrix.R), applied to $GITHUB_ENV by the workflow.
 
     - name: Use LOAD DATA LOCAL INFILE
-      if: (matrix.config.mysql_server == '' ) || ! matrix.config.mysql_server
+      if: env.RMARIADB_CI_MYSQL_SERVER != 'true'
       run: |
         echo "RMARIADB_LOAD_DATA_LOCAL_INFILE=true" | tee -a $GITHUB_ENV
       shell: bash
