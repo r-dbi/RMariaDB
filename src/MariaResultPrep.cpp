@@ -157,8 +157,7 @@ void MariaResultPrep::reprepare() {
     cpp11::stop("%s [%i]", error.c_str(), errno_);
   }
   MYSQL_RES* spec = mysql_stmt_result_metadata(statement);
-  if (spec == NULL ||
-      static_cast<int>(mysql_num_fields(spec)) != nCols_) {
+  if (spec == NULL || static_cast<int>(mysql_num_fields(spec)) != nCols_) {
     if (spec != NULL) {
       mysql_free_result(spec);
     }
