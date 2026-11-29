@@ -13,7 +13,24 @@ convert_bigint <- function(df, bigint) {
     character = as.character
   )
 
-  df[is_int64] <- suppressWarnings(lapply(df[is_int64], as_bigint))
+  for (i in is_int64) {
+    x <- df[[i]]
+    converted <- suppressWarnings(as_bigint(x))
+    if (bigint == "integer") {
+      # Values that do not fit into 32 bits silently become NA,
+      # warn once per column.
+      lost <- is.na(converted) & !is.na(x)
+      if (any(lost)) {
+        warning(
+          "Column `", names(df)[[i]], "`: ", sum(lost), " integer64 value(s) ",
+          "are out of range for an integer and were converted to NA. ",
+          "Use `bigint = \"integer64\"` or `bigint = \"numeric\"` to keep them.",
+          call. = FALSE
+        )
+      }
+    }
+    df[[i]] <- converted
+  }
   df
 }
 

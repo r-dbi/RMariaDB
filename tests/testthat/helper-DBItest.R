@@ -17,6 +17,10 @@ if (rlang::is_installed("DBItest")) DBItest::make_context(
     "data_logical",                               # not an error: cannot cast to logical
     "data_raw",                                   # not an error: can't cast to blob type
 
+    # The spec says "silently overflow",
+    # RMariaDB warns when integer64 values become NA (#594).
+    "connect_bigint_integer",
+
     # Fails on Ubuntu 18.04:
     "list_objects_features",
 
