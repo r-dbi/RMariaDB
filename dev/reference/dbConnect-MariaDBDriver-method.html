@@ -58,6 +58,7 @@
 <span>  ssl.ca <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  ssl.capath <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  ssl.cipher <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  ssl.mode <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  <span class="va">...</span>,</span>
 <span>  groups <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  load_data_local_infile <span class="op">=</span> <span class="cn">FALSE</span>,</span>
@@ -141,6 +142,37 @@ Expanded with <code><a href="https://rdrr.io/r/base/normalizePath.html" class="e
 
 <dt id="arg-ssl-cipher">ssl.cipher<a class="anchor" aria-label="anchor" href="#arg-ssl-cipher"></a></dt>
 <dd><p>(optional) string list of permitted ciphers to use for SSL encryption.</p></dd>
+
+
+<dt id="arg-ssl-mode">ssl.mode<a class="anchor" aria-label="anchor" href="#arg-ssl-mode"></a></dt>
+<dd><p>(optional) string, how to secure the connection with TLS,
+modeled after the <code>--ssl-mode</code> option of the <code>mysql</code> command-line client:</p><ul><li><p><code>NULL</code> (default): keep the default of the client library.
+MariaDB Connector/C 3.4 and later use TLS and verify the server certificate,
+earlier versions use TLS only if one of the <code>ssl.*</code> arguments is given;
+the MySQL client library uses TLS if the server supports it.</p></li>
+<li><p><code>"disabled"</code>: do not use TLS.
+Cannot be combined with the other <code>ssl.*</code> arguments.</p></li>
+<li><p><code>"preferred"</code>: use TLS if the server supports it, without verifying the server certificate.</p></li>
+<li><p><code>"required"</code>: fail if the connection cannot use TLS,
+but do not verify the server certificate.
+Use this for a server with <code>require_secure_transport = ON</code>
+or with a self-signed certificate.
+With MariaDB Connector/C, a missing TLS layer is detected only after authentication,
+so the credentials may already have been sent unencrypted;
+<code>"verify_identity"</code> with <code>ssl.ca</code> fails before authentication.</p></li>
+<li><p><code>"verify_ca"</code>: like <code>"required"</code>,
+and also verify the server certificate against the CA given in <code>ssl.ca</code> or <code>ssl.capath</code>.
+Only available with the MySQL client library.</p></li>
+<li><p><code>"verify_identity"</code>: like <code>"verify_ca"</code>,
+and also check that the host name matches the server certificate.
+Without <code>ssl.ca</code> or <code>ssl.capath</code>,
+MariaDB Connector/C 3.4 and later accept an untrusted certificate for the hosts <code>127.0.0.1</code> and <code>::1</code>.</p></li>
+</ul><p>Not all client libraries support all modes, an unsupported mode is an error.
+Cannot be combined with the <code>CLIENT_SSL</code> or <code>CLIENT_SSL_VERIFY_SERVER_CERT</code> flags in <code>client.flag</code>.
+Option files, see <code>group</code> and <code>default.file</code>, are read when connecting.
+With MariaDB Connector/C, their TLS settings take precedence over <code>ssl.mode</code>.
+The MySQL client library 8.0 ignores <code>ssl-mode</code> in an option file,
+but applies settings such as <code>ssl-ca</code> and <code>ssl-cipher</code>.</p></dd>
 
 
 <dt id="arg--">...<a class="anchor" aria-label="anchor" href="#arg--"></a></dt>
@@ -228,7 +260,60 @@ which do not support this feature.</p>
 
     <div class="section level2">
     <h2 id="ref-examples">Examples<a class="anchor" aria-label="anchor" href="#ref-examples"></a></h2>
-
+    <div class="sourceCode"><pre class="sourceCode r"><code><span class="r-in"><span><span class="kw">if</span> <span class="op">(</span><span class="fu"><a href="mariadbHasDefault.html">mariadbHasDefault</a></span><span class="op">(</span><span class="op">)</span><span class="op">)</span> <span class="op">{</span></span></span>
+<span class="r-in"><span>  <span class="co"># connect to a database and load some data</span></span></span>
+<span class="r-in"><span>  <span class="va">con</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://dbi.r-dbi.org/reference/dbConnect.html" class="external-link">dbConnect</a></span><span class="op">(</span><span class="fu">RMariaDB</span><span class="fu">::</span><span class="fu">MariaDB</span><span class="op">(</span><span class="op">)</span>, dbname <span class="op">=</span> <span class="st">"test"</span><span class="op">)</span></span></span>
+<span class="r-in"><span>  <span class="fu"><a href="https://dbi.r-dbi.org/reference/dbWriteTable.html" class="external-link">dbWriteTable</a></span><span class="op">(</span><span class="va">con</span>, <span class="st">"USArrests"</span>, <span class="fu">datasets</span><span class="fu">::</span><span class="va"><a href="https://rdrr.io/r/datasets/USArrests.html" class="external-link">USArrests</a></span>, temporary <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span></span>
+<span class="r-in"><span></span></span>
+<span class="r-in"><span>  <span class="co"># query</span></span></span>
+<span class="r-in"><span>  <span class="va">rs</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://dbi.r-dbi.org/reference/dbSendQuery.html" class="external-link">dbSendQuery</a></span><span class="op">(</span><span class="va">con</span>, <span class="st">"SELECT * FROM USArrests"</span><span class="op">)</span></span></span>
+<span class="r-in"><span>  <span class="va">d1</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://dbi.r-dbi.org/reference/dbFetch.html" class="external-link">dbFetch</a></span><span class="op">(</span><span class="va">rs</span>, n <span class="op">=</span> <span class="fl">10</span><span class="op">)</span>      <span class="co"># extract data in chunks of 10 rows</span></span></span>
+<span class="r-in"><span>  <span class="fu"><a href="https://dbi.r-dbi.org/reference/dbHasCompleted.html" class="external-link">dbHasCompleted</a></span><span class="op">(</span><span class="va">rs</span><span class="op">)</span></span></span>
+<span class="r-in"><span>  <span class="va">d2</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://dbi.r-dbi.org/reference/dbFetch.html" class="external-link">dbFetch</a></span><span class="op">(</span><span class="va">rs</span>, n <span class="op">=</span> <span class="op">-</span><span class="fl">1</span><span class="op">)</span>      <span class="co"># extract all remaining data</span></span></span>
+<span class="r-in"><span>  <span class="fu"><a href="https://dbi.r-dbi.org/reference/dbHasCompleted.html" class="external-link">dbHasCompleted</a></span><span class="op">(</span><span class="va">rs</span><span class="op">)</span></span></span>
+<span class="r-in"><span>  <span class="fu"><a href="https://dbi.r-dbi.org/reference/dbClearResult.html" class="external-link">dbClearResult</a></span><span class="op">(</span><span class="va">rs</span><span class="op">)</span></span></span>
+<span class="r-in"><span>  <span class="fu"><a href="https://dbi.r-dbi.org/reference/dbListTables.html" class="external-link">dbListTables</a></span><span class="op">(</span><span class="va">con</span><span class="op">)</span></span></span>
+<span class="r-in"><span></span></span>
+<span class="r-in"><span>  <span class="co"># clean up</span></span></span>
+<span class="r-in"><span>  <span class="fu"><a href="https://dbi.r-dbi.org/reference/dbDisconnect.html" class="external-link">dbDisconnect</a></span><span class="op">(</span><span class="va">con</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="op">}</span></span></span>
+<span class="r-in"><span><span class="kw">if</span> <span class="op">(</span><span class="cn">FALSE</span><span class="op">)</span> <span class="op">{</span> <span class="co"># \dontrun{</span></span></span>
+<span class="r-in"><span><span class="co"># Connect to a MariaDB database running locally</span></span></span>
+<span class="r-in"><span><span class="va">con</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://dbi.r-dbi.org/reference/dbConnect.html" class="external-link">dbConnect</a></span><span class="op">(</span><span class="fu">RMariaDB</span><span class="fu">::</span><span class="fu">MariaDB</span><span class="op">(</span><span class="op">)</span>, dbname <span class="op">=</span> <span class="st">"mydb"</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="co"># Connect to a remote database with username and password</span></span></span>
+<span class="r-in"><span><span class="va">con</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://dbi.r-dbi.org/reference/dbConnect.html" class="external-link">dbConnect</a></span><span class="op">(</span><span class="fu">RMariaDB</span><span class="fu">::</span><span class="fu">MariaDB</span><span class="op">(</span><span class="op">)</span>,</span></span>
+<span class="r-in"><span>  host <span class="op">=</span> <span class="st">"mydb.mycompany.com"</span>,</span></span>
+<span class="r-in"><span>  user <span class="op">=</span> <span class="st">"abc"</span>, password <span class="op">=</span> <span class="st">"def"</span></span></span>
+<span class="r-in"><span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="co"># But instead of supplying the username and password in code, it's usually</span></span></span>
+<span class="r-in"><span><span class="co"># better to set up a group in your .my.cnf (usually located in your home</span></span></span>
+<span class="r-in"><span><span class="co"># directory). Then it's less likely you'll inadvertently share them.</span></span></span>
+<span class="r-in"><span><span class="va">con</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://dbi.r-dbi.org/reference/dbConnect.html" class="external-link">dbConnect</a></span><span class="op">(</span><span class="fu">RMariaDB</span><span class="fu">::</span><span class="fu">MariaDB</span><span class="op">(</span><span class="op">)</span>, group <span class="op">=</span> <span class="st">"test"</span><span class="op">)</span></span></span>
+<span class="r-in"><span></span></span>
+<span class="r-in"><span><span class="co"># To connect to a remote database and require the use of TLS,</span></span></span>
+<span class="r-in"><span><span class="co"># verifying the server certificate against a CA certificate</span></span></span>
+<span class="r-in"><span><span class="co"># (and an example of using environment variables for your sensitive info)</span></span></span>
+<span class="r-in"><span><span class="va">con</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://dbi.r-dbi.org/reference/dbConnect.html" class="external-link">dbConnect</a></span><span class="op">(</span><span class="fu">RMariaDB</span><span class="fu">::</span><span class="fu">MariaDB</span><span class="op">(</span><span class="op">)</span>,</span></span>
+<span class="r-in"><span>  dbname <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/Sys.getenv.html" class="external-link">Sys.getenv</a></span><span class="op">(</span><span class="st">'DB_NAME'</span><span class="op">)</span>,</span></span>
+<span class="r-in"><span>  host <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/Sys.getenv.html" class="external-link">Sys.getenv</a></span><span class="op">(</span><span class="st">'DB_HOST'</span><span class="op">)</span>,</span></span>
+<span class="r-in"><span>  user <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/Sys.getenv.html" class="external-link">Sys.getenv</a></span><span class="op">(</span><span class="st">'DB_USER'</span><span class="op">)</span>,</span></span>
+<span class="r-in"><span>  password <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/Sys.getenv.html" class="external-link">Sys.getenv</a></span><span class="op">(</span><span class="st">'DB_PASSWORD'</span><span class="op">)</span>,</span></span>
+<span class="r-in"><span>  ssl.mode <span class="op">=</span> <span class="st">"verify_identity"</span>,</span></span>
+<span class="r-in"><span>  ssl.ca <span class="op">=</span> <span class="st">"~/certs/server-ca.pem"</span></span></span>
+<span class="r-in"><span><span class="op">)</span></span></span>
+<span class="r-in"><span></span></span>
+<span class="r-in"><span><span class="co"># Always cleanup by disconnecting the database</span></span></span>
+<span class="r-in"><span><span class="fu"><a href="https://dbi.r-dbi.org/reference/dbDisconnect.html" class="external-link">dbDisconnect</a></span><span class="op">(</span><span class="va">con</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="op">}</span> <span class="co"># }</span></span></span>
+<span class="r-in"><span></span></span>
+<span class="r-in"><span><span class="co"># All examples use the rs-dbi group by default.</span></span></span>
+<span class="r-in"><span><span class="kw">if</span> <span class="op">(</span><span class="fu"><a href="mariadbHasDefault.html">mariadbHasDefault</a></span><span class="op">(</span><span class="op">)</span><span class="op">)</span> <span class="op">{</span></span></span>
+<span class="r-in"><span>  <span class="va">con</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://dbi.r-dbi.org/reference/dbConnect.html" class="external-link">dbConnect</a></span><span class="op">(</span><span class="fu">RMariaDB</span><span class="fu">::</span><span class="fu">MariaDB</span><span class="op">(</span><span class="op">)</span>, dbname <span class="op">=</span> <span class="st">"test"</span><span class="op">)</span></span></span>
+<span class="r-in"><span>  <span class="va">con</span></span></span>
+<span class="r-in"><span>  <span class="fu"><a href="https://dbi.r-dbi.org/reference/dbDisconnect.html" class="external-link">dbDisconnect</a></span><span class="op">(</span><span class="va">con</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="op">}</span></span></span>
+<span class="r-in"><span></span></span>
+</code></pre></div>
     </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>
     </nav></aside></div>

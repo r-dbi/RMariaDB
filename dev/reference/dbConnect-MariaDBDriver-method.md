@@ -25,6 +25,7 @@ dbConnect(
   ssl.ca = NULL,
   ssl.capath = NULL,
   ssl.cipher = NULL,
+  ssl.mode = NULL,
   ...,
   groups = NULL,
   load_data_local_infile = FALSE,
@@ -117,6 +118,47 @@ dbConnect(
 
   (optional) string list of permitted ciphers to use for SSL encryption.
 
+- ssl.mode:
+
+  (optional) string, how to secure the connection with TLS, modeled
+  after the `--ssl-mode` option of the `mysql` command-line client:
+
+  - `NULL` (default): keep the default of the client library. MariaDB
+    Connector/C 3.4 and later use TLS and verify the server certificate,
+    earlier versions use TLS only if one of the `ssl.*` arguments is
+    given; the MySQL client library uses TLS if the server supports it.
+
+  - `"disabled"`: do not use TLS. Cannot be combined with the other
+    `ssl.*` arguments.
+
+  - `"preferred"`: use TLS if the server supports it, without verifying
+    the server certificate.
+
+  - `"required"`: fail if the connection cannot use TLS, but do not
+    verify the server certificate. Use this for a server with
+    `require_secure_transport = ON` or with a self-signed certificate.
+    With MariaDB Connector/C, a missing TLS layer is detected only after
+    authentication, so the credentials may already have been sent
+    unencrypted; `"verify_identity"` with `ssl.ca` fails before
+    authentication.
+
+  - `"verify_ca"`: like `"required"`, and also verify the server
+    certificate against the CA given in `ssl.ca` or `ssl.capath`. Only
+    available with the MySQL client library.
+
+  - `"verify_identity"`: like `"verify_ca"`, and also check that the
+    host name matches the server certificate. Without `ssl.ca` or
+    `ssl.capath`, MariaDB Connector/C 3.4 and later accept an untrusted
+    certificate for the hosts `127.0.0.1` and `::1`.
+
+  Not all client libraries support all modes, an unsupported mode is an
+  error. Cannot be combined with the `CLIENT_SSL` or
+  `CLIENT_SSL_VERIFY_SERVER_CERT` flags in `client.flag`. Option files,
+  see `group` and `default.file`, are read when connecting. With MariaDB
+  Connector/C, their TLS settings take precedence over `ssl.mode`. The
+  MySQL client library 8.0 ignores `ssl-mode` in an option file, but
+  applies settings such as `ssl-ca` and `ssl-cipher`.
+
 - ...:
 
   Unused, needed for compatibility with generic.
@@ -206,3 +248,58 @@ Configuration files:
 https://mariadb.com/kb/en/library/configuring-mariadb-with-mycnf/
 
 ## Examples
+
+``` r
+if (mariadbHasDefault()) {
+  # connect to a database and load some data
+  con <- dbConnect(RMariaDB::MariaDB(), dbname = "test")
+  dbWriteTable(con, "USArrests", datasets::USArrests, temporary = TRUE)
+
+  # query
+  rs <- dbSendQuery(con, "SELECT * FROM USArrests")
+  d1 <- dbFetch(rs, n = 10)      # extract data in chunks of 10 rows
+  dbHasCompleted(rs)
+  d2 <- dbFetch(rs, n = -1)      # extract all remaining data
+  dbHasCompleted(rs)
+  dbClearResult(rs)
+  dbListTables(con)
+
+  # clean up
+  dbDisconnect(con)
+}
+if (FALSE) { # \dontrun{
+# Connect to a MariaDB database running locally
+con <- dbConnect(RMariaDB::MariaDB(), dbname = "mydb")
+# Connect to a remote database with username and password
+con <- dbConnect(RMariaDB::MariaDB(),
+  host = "mydb.mycompany.com",
+  user = "abc", password = "def"
+)
+# But instead of supplying the username and password in code, it's usually
+# better to set up a group in your .my.cnf (usually located in your home
+# directory). Then it's less likely you'll inadvertently share them.
+con <- dbConnect(RMariaDB::MariaDB(), group = "test")
+
+# To connect to a remote database and require the use of TLS,
+# verifying the server certificate against a CA certificate
+# (and an example of using environment variables for your sensitive info)
+con <- dbConnect(RMariaDB::MariaDB(),
+  dbname = Sys.getenv('DB_NAME'),
+  host = Sys.getenv('DB_HOST'),
+  user = Sys.getenv('DB_USER'),
+  password = Sys.getenv('DB_PASSWORD'),
+  ssl.mode = "verify_identity",
+  ssl.ca = "~/certs/server-ca.pem"
+)
+
+# Always cleanup by disconnecting the database
+dbDisconnect(con)
+} # }
+
+# All examples use the rs-dbi group by default.
+if (mariadbHasDefault()) {
+  con <- dbConnect(RMariaDB::MariaDB(), dbname = "test")
+  con
+  dbDisconnect(con)
+}
+```

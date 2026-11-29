@@ -4,10 +4,20 @@ Use for the `client.flag` argument to
 [`dbConnect()`](https://dbi.r-dbi.org/reference/dbConnect.html),
 multiple flags can be combined with `+` or
 [`bitwOr()`](https://rdrr.io/r/base/bitwise.html). The flags are
-provided for completeness. To enforce SSL for the DB connection, add the
-flag `CLIENT_SSL`.
+provided for completeness.
 
 ## Details
+
+To control TLS, use the `ssl.mode` argument to
+[dbConnect()](https://rmariadb.r-dbi.org/dev/reference/dbConnect-MariaDBDriver-method.md)
+instead of the flags `CLIENT_SSL` and `CLIENT_SSL_VERIFY_SERVER_CERT`.
+With the MySQL client library, `CLIENT_SSL` corresponds to
+`ssl.mode = "required"`. With MariaDB Connector/C, `CLIENT_SSL` requests
+TLS but keeps the default verification of the server certificate, which
+Connector/C 3.4 and later turn on. If verification is off and the server
+does not support TLS, Connector/C falls back to an unencrypted
+connection. `CLIENT_SSL_VERIFY_SERVER_CERT` corresponds to
+`ssl.mode = "verify_identity"` with both libraries.
 
 By default, the server rejects some built-in functions, such as
 `EXTRACT` and `COUNT`, if a space separates the function name from the
@@ -34,7 +44,7 @@ library(RMariaDB)
 con1 <- dbConnect(MariaDB(), client.flag = CLIENT_COMPRESS)
 con2 <- dbConnect(
   MariaDB(),
-  client.flag = bitwOr(CLIENT_COMPRESS, CLIENT_SSL)
+  client.flag = bitwOr(CLIENT_COMPRESS, CLIENT_FOUND_ROWS)
 )
 
 # Allow a space between a function name and the opening parenthesis
