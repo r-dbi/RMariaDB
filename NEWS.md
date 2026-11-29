@@ -83,6 +83,11 @@
 - `dbBind()` reads the result types after execution,
   so that placeholder columns such as `SELECT ? AS x` keep their values (#618).
 
+- Placeholder result columns take their types from each execution,
+  so that doubles such as 1.5 are no longer returned as empty strings on MySQL,
+  and `dbBind()` prepares the statement again when a parameter's type changes,
+  so that MySQL no longer keeps the type of the previous parameter set (#656).
+
 - `dbCreateTable()` gives character and factor columns without a non-`NA` value, such as those of zero-row data frames,
   the type `TEXT` instead of `VARCHAR(1)` (#588).
 
