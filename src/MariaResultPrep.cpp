@@ -91,11 +91,20 @@ void MariaResultPrep::bind(const cpp11::list& params) {
   bindingInput_.setup(pStatement_);
   bindingInput_.init_binding(params);
 
-  if (has_result()) {
-    complete_ = true;
-  } else {
-    while (bindingInput_.bind_next_row()) {
-      execute();
+  // Execute the first parameter set right away:
+  // only then does the server report the actual types of the result columns,
+  // which fetch() and get_column_info() use (#604),
+  // and only then is it known for some statements
+  // whether they return a result.
+  complete_ = true;
+  if (bindingInput_.bind_next_row()) {
+    execute();
+    update_metadata(true);
+
+    if (!has_result()) {
+      while (bindingInput_.bind_next_row()) {
+        execute();
+      }
     }
   }
 
@@ -123,6 +132,7 @@ bool MariaResultPrep::step() {
       return false;
     }
     execute();
+    update_metadata(false);
   }
 
   rowsFetched_++;
@@ -241,6 +251,8 @@ void MariaResultPrep::throw_error() {
 }
 
 void MariaResultPrep::cache_metadata() {
+  names_.clear();
+  types_.clear();
   nCols_ = mysql_num_fields(pSpec_);
   MYSQL_FIELD* fields = mysql_fetch_fields(pSpec_);
 
@@ -253,4 +265,78 @@ void MariaResultPrep::cache_metadata() {
       variable_type_from_field_type(fields[i].type, binary, length1);
     types_.push_back(type);
   }
+}
+
+// At prepare time, the server reports MYSQL_TYPE_NULL
+// for a result column that is just a placeholder, as in `SELECT ? AS x`.
+// The actual type is known only after mysql_stmt_execute() (#604),
+// so the metadata is read again after each execution.
+//
+// A NULL parameter gives a column of type NULL or a zero-length binary string,
+// whatever the type of the R vector.
+// Such a column is read as character,
+// so that NA in the first row of a character parameter
+// keeps the column a string.
+//
+// For the first parameter set of a dbBind(),
+// the column types and the output bindings follow the new metadata.
+// The types of all further parameter sets must agree with the first one,
+// because their rows are appended to the same data frame by fetch().
+// A column that holds only NULL in a later set is fine,
+// its values are read as NA.
+// Any other change is an error,
+// rather than a silent misreading of the values.
+static bool is_null_column(const MYSQL_FIELD& field) {
+  if (field.type == MYSQL_TYPE_NULL) {
+    return true;
+  }
+  bool string =
+    field.type == MYSQL_TYPE_STRING || field.type == MYSQL_TYPE_VAR_STRING;
+  return string && field.charsetnr == 63 && field.length == 0;
+}
+
+void MariaResultPrep::update_metadata(bool first_set) {
+  if (!has_result()) {
+    return;
+  }
+
+  MYSQL_RES* spec = mysql_stmt_result_metadata(pStatement_);
+  if (spec == NULL) {
+    return;
+  }
+  mysql_free_result(pSpec_);
+  pSpec_ = spec;
+
+  const std::vector<MariaFieldType> old_types = types_;
+  cache_metadata();
+
+  MYSQL_FIELD* fields = mysql_fetch_fields(pSpec_);
+  for (int i = 0; i < nCols_; ++i) {
+    if (is_null_column(fields[i])) {
+      types_[i] = MY_STR;
+    }
+  }
+
+  if (types_ == old_types) {
+    return;
+  }
+
+  if (first_set) {
+    bindingOutput_.setup(pStatement_, types_);
+    return;
+  }
+
+  for (int i = 0; i < nCols_; ++i) {
+    if (types_[i] != old_types[i] && !is_null_column(fields[i])) {
+      cpp11::stop(
+        "Column `%s` has type %s for this set of parameters, but %s for the "
+        "first one. "
+        "Bind parameters of the same types, or use a CAST() in the query.",
+        names_[i].c_str(),
+        type_name(types_[i]).c_str(),
+        type_name(old_types[i]).c_str()
+      );
+    }
+  }
+  types_ = old_types;
 }
