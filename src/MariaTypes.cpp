@@ -1,6 +1,7 @@
 #include "pch.h"
 #include "MariaTypes.h"
 #include "integer64.h"
+#include "DeferredWarnings.h"
 
 bool all_raw(SEXP x);
 
@@ -57,7 +58,10 @@ MariaFieldType variable_type_from_field_type(
   case MYSQL_TYPE_NULL:
     return MY_INT32;
   default:
-    cpp11::warning("unrecognized field type %i imported as character", type);
+    defer_warning(
+      "unrecognized field type " + std::to_string(static_cast<int>(type)) +
+      " imported as character"
+    );
     return MY_STR;
   }
 }
