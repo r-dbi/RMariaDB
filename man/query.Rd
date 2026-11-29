@@ -82,7 +82,8 @@ which comes back as \link[bit64:integer64]{bit64::integer64} by default.
 \item A blob parameter gives a string column.
 \item A \code{NULL} parameter gives a string column.
 If the first set of parameters has an \code{NA} in such a column,
-a later set with a value of another type fails with an error.
+a later set with a value that is not a string fails with an error,
+as for \code{params = list(c(NA, 1.5))}.
 \item Expressions such as \verb{IF(?, ?, ?)} are typed from all of their arguments.
 }
 

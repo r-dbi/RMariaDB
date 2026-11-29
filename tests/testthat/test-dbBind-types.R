@@ -179,6 +179,76 @@ test_that("columns with a known type keep it after dbBind() (#604)", {
   expect_identical(out$dt, as.Date(c(NA, "2024-03-15")))
 })
 
+test_that("an NA in an expression over a parameter is not a type change (#604, #638)", {
+  con <- mariadbDefault()
+  on.exit(dbDisconnect(con))
+
+  # A NULL parameter can give an expression another type than a value,
+  # with a MariaDB server INT instead of BIGINT for `? + 1`.
+  # The values are compared as numbers:
+  # a MariaDB server types `? + 1` as DOUBLE if the first set has an NA,
+  # as BIGINT otherwise, and a MySQL server always as BIGINT.
+  expect_equal(
+    as.numeric(dbGetQuery(con, "SELECT ? + 1 AS x", params = list(c(NA, 1L)))$x),
+    c(NA, 2)
+  )
+  expect_equal(
+    as.numeric(dbGetQuery(con, "SELECT ? + 1 AS x", params = list(c(1L, NA)))$x),
+    c(2, NA)
+  )
+  expect_equal(
+    as.numeric(dbGetQuery(con, "SELECT ? + 1 AS x", params = list(1:2))$x),
+    c(2, 3)
+  )
+  expect_equal(
+    as.numeric(dbGetQuery(con, "SELECT ABS(?) AS x", params = list(c(-1L, NA)))$x),
+    c(1, NA)
+  )
+  expect_identical(
+    dbGetQuery(con, "SELECT UPPER(?) AS x", params = list(c("ab", NA)))$x,
+    c("AB", NA)
+  )
+  # A MariaDB server types UPPER(?) as a blob at prepare time,
+  # which the column keeps if the first set has an NA
+  out <- dbGetQuery(con, "SELECT UPPER(?) AS x", params = list(c(NA, "ab")))$x
+  if (inherits(out, "blob")) {
+    out <- vapply(out, function(x) if (is.null(x)) NA_character_ else rawToChar(x), "")
+  }
+  expect_identical(out, c(NA, "AB"))
+})
+
+test_that("a leading NA in a placeholder column (#604, #638)", {
+  con <- mariadbDefault()
+  on.exit(dbDisconnect(con))
+
+  v <- dbGetQuery(con, "SELECT VERSION() AS v")$v
+  if (grepl("mariadb", v, ignore.case = TRUE)) {
+    expect_identical(
+      dbGetQuery(con, "SELECT ? AS x", params = list(c(NA, 0.1, 2.5)))$x,
+      c(NA, 0.1, 2.5)
+    )
+    expect_identical(
+      dbGetQuery(con, "SELECT ? AS x", params = list(c(NA, 1L, 2L)))$x,
+      c(NA, 1L, 2L)
+    )
+  } else {
+    # A MySQL server types the column as a string for a NULL parameter,
+    # see the "MySQL servers" section of ?dbBind
+    expect_error(
+      dbGetQuery(con, "SELECT ? AS x", params = list(c(NA, 0.1, 2.5))),
+      "^Column `x` has type double for this set of parameters, but string for the first one[.]"
+    )
+    expect_error(
+      dbGetQuery(con, "SELECT ? AS x", params = list(c(NA, 1L, 2L))),
+      "^Column `x` has type integer64 for this set of parameters, but string for the first one[.]"
+    )
+  }
+  expect_identical(
+    dbGetQuery(con, "SELECT ? AS x", params = list(c(NA, "a")))$x,
+    c(NA, "a")
+  )
+})
+
 test_that("a zero-length binary column stays a blob with parameters (#604)", {
   con <- mariadbDefault()
   on.exit(dbDisconnect(con))

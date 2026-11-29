@@ -9,7 +9,8 @@
 #' - A blob parameter gives a string column.
 #' - A `NULL` parameter gives a string column.
 #'   If the first set of parameters has an `NA` in such a column,
-#'   a later set with a value of another type fails with an error.
+#'   a later set with a value that is not a string fails with an error,
+#'   as for `params = list(c(NA, 1.5))`.
 #' - Expressions such as `IF(?, ?, ?)` are typed from all of their arguments.
 #'
 #' Use `CAST()` in the query for a stable column type.
