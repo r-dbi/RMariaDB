@@ -1,0 +1,188 @@
+client: libmariadb 3.4.9
+server: 8.4.13-0ubuntu0.26.04.2
+
+== a: empty string buffer + fetch_column (RMariaDB main)
+  a   1.5                      set0 1.5                -> ''                         WRONG rc=0 reported_len=0 error=0 post=DOUBLE/cs63/len23
+  a   0.1                      set0 0.10000000000000001 -> '0'                        WRONG rc=TRUNCATED reported_len=1 error=1 post=DOUBLE/cs63/len23
+  a   int42                    set0 42                 -> '42'                       OK    rc=TRUNCATED reported_len=2 error=1 post=LONGLONG/cs63/len21
+  a   date                     set0 DATE'2024-01-02'   -> '2024-01-02'               OK    rc=TRUNCATED reported_len=10 error=1 post=DATE/cs45/len40
+  a   str300                   set0 str300             -> <300 bytes>                OK    rc=TRUNCATED reported_len=300 error=1 post=VAR_STRING/cs45/len65532
+  a   blob00ff                 set0 blob(00ff)         -> '\x00\xff'                 OK    rc=TRUNCATED reported_len=2 error=1 post=VAR_STRING/cs45/len65532
+  a   seq:NULL,1.5,42,NULL     set0 NULL               -> NULL                       OK    rc=0 reported_len=0 error=0 post=VAR_STRING/cs45/len65532
+  a   seq:NULL,1.5,42,NULL     set1 1.5                -> ''                         WRONG rc=0 reported_len=0 error=0 post=DOUBLE/cs63/len23
+  a   seq:NULL,1.5,42,NULL     set2 42                 -> ''                         WRONG rc=0 reported_len=0 error=0 post=DOUBLE/cs63/len23
+  a   seq:NULL,1.5,42,NULL     set3 NULL               -> NULL                       OK    rc=0 reported_len=0 error=0 post=DOUBLE/cs63/len23
+  a   seq:'abc',1.5            set0 'abc'              -> 'abc'                      OK    rc=TRUNCATED reported_len=3 error=1 post=VAR_STRING/cs45/len65532
+  a   seq:'abc',1.5            set1 1.5                -> ''                         WRONG rc=0 reported_len=0 error=0 post=DOUBLE/cs63/len23
+  a   seq:42,1.5               set0 42                 -> '42'                       OK    rc=TRUNCATED reported_len=2 error=1 post=LONGLONG/cs63/len21
+  a   seq:42,1.5               set1 1.5                -> ''                         WRONG rc=0 reported_len=0 error=0 post=DOUBLE/cs63/len23
+  a   seq:1.5,'abc'            set0 1.5                -> ''                         WRONG rc=0 reported_len=0 error=0 post=DOUBLE/cs63/len23
+  a   seq:1.5,'abc'            set1 'abc'              -> ''                         WRONG rc=0 reported_len=0 error=0 post=DOUBLE/cs63/len23
+  a   -2.2250738585072014e-308 set0 -2.2250738585072014e-308 -> ''                         WRONG rc=0 reported_len=0 error=0 post=DOUBLE/cs63/len23
+VERDICT a empty string buffer + fetch_column (RMariaDB main): WRONG (1.5:WRONG 0.1:WRONG int42:OK date:OK str300:OK blob00ff:OK seq:NULL,1.5,42,NULL:WRONG seq:'abc',1.5:WRONG seq:42,1.5:WRONG seq:1.5,'abc':WRONG -2.2250738585072014e-308:WRONG)
+
+== a-sweep: reported length of a DOUBLE fetched into a string buffer of n bytes
+  a-sweep 1.5 buffer_length=0   rc=0         reported_len=0   buffer=''
+  a-sweep 1.5 buffer_length=1   rc=0         reported_len=1   buffer='2'
+  a-sweep 1.5 buffer_length=2   rc=0         reported_len=1   buffer='2'
+  a-sweep 1.5 buffer_length=3   rc=0         reported_len=3   buffer='1.5'
+  a-sweep 1.5 buffer_length=4   rc=0         reported_len=3   buffer='1.5'
+  a-sweep 1.5 buffer_length=8   rc=0         reported_len=3   buffer='1.5'
+  a-sweep 1.5 buffer_length=64  rc=0         reported_len=3   buffer='1.5'
+  a-sweep 0.1 buffer_length=0   rc=TRUNCATED reported_len=1   buffer=''
+  a-sweep 0.1 buffer_length=1   rc=0         reported_len=1   buffer='0'
+  a-sweep 0.1 buffer_length=2   rc=0         reported_len=1   buffer='0'
+  a-sweep 0.1 buffer_length=3   rc=0         reported_len=3   buffer='0.1'
+  a-sweep 0.1 buffer_length=4   rc=0         reported_len=3   buffer='0.1'
+  a-sweep 0.1 buffer_length=8   rc=0         reported_len=3   buffer='0.1'
+  a-sweep 0.1 buffer_length=64  rc=0         reported_len=3   buffer='0.1'
+VERDICT a-sweep an empty buffer reports the full length of a DOUBLE as string: NO; reported length depends on buffer_length: YES (value@buffer_length->reported length: 1.5@0->len0 1.5@64->len3 0.1@0->len1 0.1@64->len3)
+
+== b: SELECT ? AS x
+  b prepare-time: VAR_STRING/cs45/len65532
+  b reused set0 NULL         post-execute: VAR_STRING/cs45/len65532/dec31
+  b reused set1 1.5          post-execute: DOUBLE/cs63/len23/dec31
+  b reused set2 42           post-execute: DOUBLE/cs63/len23/dec31
+  b reused set3 NULL         post-execute: DOUBLE/cs63/len23/dec31
+  b reused set4 'abc'        post-execute: DOUBLE/cs63/len23/dec31
+  b reused set5 blob(00ff)   post-execute: DOUBLE/cs63/len23/dec31
+  b fresh  set0 NULL         post-execute: VAR_STRING/cs45/len65532/dec31
+  b fresh  set1 1.5          post-execute: DOUBLE/cs63/len23/dec31
+  b fresh  set2 42           post-execute: LONGLONG/cs63/len21/dec0
+  b fresh  set4 'abc'        post-execute: VAR_STRING/cs45/len65532/dec31
+  b fresh  set5 blob(00ff)   post-execute: VAR_STRING/cs45/len65532/dec31
+VERDICT b SELECT ? AS x: prepare-time VAR_STRING/cs45/len65532; fresh statement FOLLOWS-PARAMS; reused statement STICKY; NULL set KEEPS-PREVIOUS (fresh: NULL->VAR_STRING 1.5->DOUBLE 42->LONGLONG 'abc'->VAR_STRING blob(00ff)->VAR_STRING; reused: NULL->VAR_STRING 1.5->DOUBLE 42->DOUBLE NULL->DOUBLE 'abc'->DOUBLE blob(00ff)->DOUBLE)
+
+== b: SELECT ? + 1 AS x
+  b prepare-time: LONGLONG/cs63/len22
+  b reused set0 NULL         post-execute: LONGLONG/cs63/len22/dec0
+  b reused set1 1.5          post-execute: DOUBLE/cs63/len23/dec31
+  b reused set2 42           post-execute: DOUBLE/cs63/len23/dec31
+  b reused set3 NULL         post-execute: DOUBLE/cs63/len23/dec31
+  b reused set4 'abc'        post-execute: DOUBLE/cs63/len23/dec31
+  b reused set5 blob(00ff)   post-execute: DOUBLE/cs63/len23/dec31
+  b fresh  set0 NULL         post-execute: LONGLONG/cs63/len22/dec0
+  b fresh  set1 1.5          post-execute: DOUBLE/cs63/len23/dec31
+  b fresh  set2 42           post-execute: LONGLONG/cs63/len22/dec0
+  b fresh  set4 'abc'        post-execute: LONGLONG/cs63/len22/dec0
+  b fresh  set5 blob(00ff)   post-execute: LONGLONG/cs63/len22/dec0
+VERDICT b SELECT ? + 1 AS x: prepare-time LONGLONG/cs63/len22; fresh statement FOLLOWS-PARAMS; reused statement STICKY; NULL set KEEPS-PREVIOUS (fresh: NULL->LONGLONG 1.5->DOUBLE 42->LONGLONG 'abc'->LONGLONG blob(00ff)->LONGLONG; reused: NULL->LONGLONG 1.5->DOUBLE 42->DOUBLE NULL->DOUBLE 'abc'->DOUBLE blob(00ff)->DOUBLE)
+
+== b: SELECT IF(?, ?, ?) AS x
+  b prepare-time: VAR_STRING/cs45/len65532
+  b reused set0 NULL         post-execute: VAR_STRING/cs45/len65532/dec31
+  b reused set1 1.5          post-execute: DOUBLE/cs63/len23/dec31
+  b reused set2 42           post-execute: DOUBLE/cs63/len23/dec31
+  b reused set3 NULL         post-execute: DOUBLE/cs63/len23/dec31
+  b reused set4 'abc'        post-execute: DOUBLE/cs63/len23/dec31
+  b reused set5 blob(00ff)   post-execute: DOUBLE/cs63/len23/dec31
+  b fresh  set0 NULL         post-execute: VAR_STRING/cs45/len65532/dec31
+  b fresh  set1 1.5          post-execute: DOUBLE/cs63/len23/dec31
+  b fresh  set2 42           post-execute: LONGLONG/cs63/len21/dec0
+  b fresh  set4 'abc'        post-execute: VAR_STRING/cs45/len65532/dec31
+  b fresh  set5 blob(00ff)   post-execute: VAR_STRING/cs45/len65532/dec31
+VERDICT b SELECT IF(?, ?, ?) AS x: prepare-time VAR_STRING/cs45/len65532; fresh statement FOLLOWS-PARAMS; reused statement STICKY; NULL set KEEPS-PREVIOUS (fresh: NULL->VAR_STRING 1.5->DOUBLE 42->LONGLONG 'abc'->VAR_STRING blob(00ff)->VAR_STRING; reused: NULL->VAR_STRING 1.5->DOUBLE 42->DOUBLE NULL->DOUBLE 'abc'->DOUBLE blob(00ff)->DOUBLE)
+
+== c1: 256-byte string buffer, refetch if longer
+  c1  1.5                      set0 1.5                -> '1.5'                      OK    rc=0 reported_len=3 error=0 post=DOUBLE/cs63/len23
+  c1  0.1                      set0 0.10000000000000001 -> '0.1'                      OK    rc=0 reported_len=3 error=0 post=DOUBLE/cs63/len23
+  c1  int42                    set0 42                 -> '42'                       OK    rc=0 reported_len=2 error=0 post=LONGLONG/cs63/len21
+  c1  date                     set0 DATE'2024-01-02'   -> '2024-01-02'               OK    rc=0 reported_len=10 error=0 post=DATE/cs45/len40
+  c1  str300                   set0 str300             -> <300 bytes>                OK    rc=TRUNCATED reported_len=300 error=1 post=VAR_STRING/cs45/len65532
+  c1  blob00ff                 set0 blob(00ff)         -> '\x00\xff'                 OK    rc=0 reported_len=2 error=0 post=VAR_STRING/cs45/len65532
+  c1  seq:NULL,1.5,42,NULL     set0 NULL               -> NULL                       OK    rc=0 reported_len=0 error=0 post=VAR_STRING/cs45/len65532
+  c1  seq:NULL,1.5,42,NULL     set1 1.5                -> '1.5'                      OK    rc=0 reported_len=3 error=0 post=DOUBLE/cs63/len23
+  c1  seq:NULL,1.5,42,NULL     set2 42                 -> '42'                       OK    rc=0 reported_len=2 error=0 post=DOUBLE/cs63/len23
+  c1  seq:NULL,1.5,42,NULL     set3 NULL               -> NULL                       OK    rc=0 reported_len=0 error=0 post=DOUBLE/cs63/len23
+  c1  seq:'abc',1.5            set0 'abc'              -> 'abc'                      OK    rc=0 reported_len=3 error=0 post=VAR_STRING/cs45/len65532
+  c1  seq:'abc',1.5            set1 1.5                -> '1.5'                      OK    rc=0 reported_len=3 error=0 post=DOUBLE/cs63/len23
+  c1  seq:42,1.5               set0 42                 -> '42'                       OK    rc=0 reported_len=2 error=0 post=LONGLONG/cs63/len21
+  c1  seq:42,1.5               set1 1.5                -> '1.5'                      OK    rc=0 reported_len=3 error=0 post=DOUBLE/cs63/len23
+  c1  seq:1.5,'abc'            set0 1.5                -> '1.5'                      OK    rc=0 reported_len=3 error=0 post=DOUBLE/cs63/len23
+  c1  seq:1.5,'abc'            set1 'abc'              -> '0'                        WRONG rc=0 reported_len=1 error=0 post=DOUBLE/cs63/len23
+  c1  -2.2250738585072014e-308 set0 -2.2250738585072014e-308 -> '-2.2250738585072014e-308' OK    rc=0 reported_len=24 error=0 post=DOUBLE/cs63/len23
+VERDICT c1 256-byte string buffer, refetch if longer: WRONG (1.5:OK 0.1:OK int42:OK date:OK str300:OK blob00ff:OK seq:NULL,1.5,42,NULL:OK seq:'abc',1.5:OK seq:42,1.5:OK seq:1.5,'abc':WRONG -2.2250738585072014e-308:OK)
+
+== c2: rebind with post-execute type after each execute
+  c2  1.5                      set0 1.5                -> '1.5'                      OK    post=DOUBLE/cs63 bound_as=DOUBLE
+  c2  0.1                      set0 0.10000000000000001 -> '0.10000000000000001'      OK    post=DOUBLE/cs63 bound_as=DOUBLE
+  c2  int42                    set0 42                 -> '42'                       OK    post=LONGLONG/cs63 bound_as=LONGLONG
+  c2  date                     set0 DATE'2024-01-02'   -> '2024-01-02'               OK    post=DATE/cs45 bound_as=DATE
+  c2  str300                   set0 str300             -> <300 bytes>                OK    post=VAR_STRING/cs45 bound_as=STRING
+  c2  blob00ff                 set0 blob(00ff)         -> '\x00\xff'                 OK    post=VAR_STRING/cs45 bound_as=STRING
+  c2  seq:NULL,1.5,42,NULL     set0 NULL               -> NULL                       OK    post=VAR_STRING/cs45 bound_as=STRING
+  c2  seq:NULL,1.5,42,NULL     set1 1.5                -> '1.5'                      OK    post=DOUBLE/cs63 bound_as=DOUBLE
+  c2  seq:NULL,1.5,42,NULL     set2 42                 -> '42'                       OK    post=DOUBLE/cs63 bound_as=DOUBLE
+  c2  seq:NULL,1.5,42,NULL     set3 NULL               -> NULL                       OK    post=DOUBLE/cs63 bound_as=DOUBLE
+  c2  seq:'abc',1.5            set0 'abc'              -> 'abc'                      OK    post=VAR_STRING/cs45 bound_as=STRING
+  c2  seq:'abc',1.5            set1 1.5                -> '1.5'                      OK    post=DOUBLE/cs63 bound_as=DOUBLE
+  c2  seq:42,1.5               set0 42                 -> '42'                       OK    post=LONGLONG/cs63 bound_as=LONGLONG
+  c2  seq:42,1.5               set1 1.5                -> '1.5'                      OK    post=DOUBLE/cs63 bound_as=DOUBLE
+  c2  seq:1.5,'abc'            set0 1.5                -> '1.5'                      OK    post=DOUBLE/cs63 bound_as=DOUBLE
+  c2  seq:1.5,'abc'            set1 'abc'              -> '0'                        WRONG post=DOUBLE/cs63 bound_as=DOUBLE
+  c2  -2.2250738585072014e-308 set0 -2.2250738585072014e-308 -> '-2.2250738585072014e-308' OK    post=DOUBLE/cs63 bound_as=DOUBLE
+VERDICT c2 rebind with post-execute type after each execute: WRONG (1.5:OK 0.1:OK int42:OK date:OK str300:OK blob00ff:OK seq:NULL,1.5,42,NULL:OK seq:'abc',1.5:OK seq:42,1.5:OK seq:1.5,'abc':WRONG -2.2250738585072014e-308:OK)
+
+== c3: STMT_ATTR_UPDATE_MAX_LENGTH + store_result
+  c3  1.5                      set0 1.5                -> '1.5'                      OK    post=DOUBLE max_length=300 reported_len=3 rc=0
+  c3  0.1                      set0 0.10000000000000001 -> '0.1'                      OK    post=DOUBLE max_length=300 reported_len=3 rc=0
+  c3  int42                    set0 42                 -> '42'                       OK    post=LONGLONG max_length=20 reported_len=2 rc=0
+  c3  date                     set0 DATE'2024-01-02'   -> '2024-01-02'               OK    post=DATE max_length=10 reported_len=10 rc=0
+  c3  str300                   set0 str300             -> <300 bytes>                OK    post=VAR_STRING max_length=300 reported_len=300 rc=0
+  c3  blob00ff                 set0 blob(00ff)         -> '\x00\xff'                 OK    post=VAR_STRING max_length=2 reported_len=2 rc=0
+  c3  seq:NULL,1.5,42,NULL     set0 NULL               -> NULL                       OK    post=VAR_STRING max_length=0 reported_len=0 rc=0
+  c3  seq:NULL,1.5,42,NULL     set1 1.5                -> '1.5'                      OK    post=DOUBLE max_length=300 reported_len=3 rc=0
+  c3  seq:NULL,1.5,42,NULL     set2 42                 -> '42'                       OK    post=DOUBLE max_length=300 reported_len=2 rc=0
+  c3  seq:NULL,1.5,42,NULL     set3 NULL               -> NULL                       OK    post=DOUBLE max_length=0 reported_len=0 rc=0
+  c3  seq:'abc',1.5            set0 'abc'              -> 'abc'                      OK    post=VAR_STRING max_length=3 reported_len=3 rc=0
+  c3  seq:'abc',1.5            set1 1.5                -> '1.5'                      OK    post=DOUBLE max_length=300 reported_len=3 rc=0
+  c3  seq:42,1.5               set0 42                 -> '42'                       OK    post=LONGLONG max_length=20 reported_len=2 rc=0
+  c3  seq:42,1.5               set1 1.5                -> '1.5'                      OK    post=DOUBLE max_length=300 reported_len=3 rc=0
+  c3  seq:1.5,'abc'            set0 1.5                -> '1.5'                      OK    post=DOUBLE max_length=300 reported_len=3 rc=0
+  c3  seq:1.5,'abc'            set1 'abc'              -> '0'                        WRONG post=DOUBLE max_length=300 reported_len=1 rc=0
+  c3  -2.2250738585072014e-308 set0 -2.2250738585072014e-308 -> '-2.2250738585072014e-308' OK    post=DOUBLE max_length=300 reported_len=24 rc=0
+VERDICT c3 STMT_ATTR_UPDATE_MAX_LENGTH + store_result: WRONG (1.5:OK 0.1:OK int42:OK date:OK str300:OK blob00ff:OK seq:NULL,1.5,42,NULL:OK seq:'abc',1.5:OK seq:42,1.5:OK seq:1.5,'abc':WRONG -2.2250738585072014e-308:OK)
+
+== c4: empty buffer, refetch with at least 64 bytes
+  c4  1.5                      set0 1.5                -> '1.5'                      OK    rc=0 reported_len=0 error=0 post=DOUBLE/cs63/len23
+  c4  0.1                      set0 0.10000000000000001 -> '0.1'                      OK    rc=TRUNCATED reported_len=1 error=1 post=DOUBLE/cs63/len23
+  c4  int42                    set0 42                 -> '42'                       OK    rc=TRUNCATED reported_len=2 error=1 post=LONGLONG/cs63/len21
+  c4  date                     set0 DATE'2024-01-02'   -> '2024-01-02'               OK    rc=TRUNCATED reported_len=10 error=1 post=DATE/cs45/len40
+  c4  str300                   set0 str300             -> <300 bytes>                OK    rc=TRUNCATED reported_len=300 error=1 post=VAR_STRING/cs45/len65532
+  c4  blob00ff                 set0 blob(00ff)         -> '\x00\xff'                 OK    rc=TRUNCATED reported_len=2 error=1 post=VAR_STRING/cs45/len65532
+  c4  seq:NULL,1.5,42,NULL     set0 NULL               -> NULL                       OK    rc=0 reported_len=0 error=0 post=VAR_STRING/cs45/len65532
+  c4  seq:NULL,1.5,42,NULL     set1 1.5                -> '1.5'                      OK    rc=0 reported_len=0 error=0 post=DOUBLE/cs63/len23
+  c4  seq:NULL,1.5,42,NULL     set2 42                 -> '42'                       OK    rc=0 reported_len=0 error=0 post=DOUBLE/cs63/len23
+  c4  seq:NULL,1.5,42,NULL     set3 NULL               -> NULL                       OK    rc=0 reported_len=0 error=0 post=DOUBLE/cs63/len23
+  c4  seq:'abc',1.5            set0 'abc'              -> 'abc'                      OK    rc=TRUNCATED reported_len=3 error=1 post=VAR_STRING/cs45/len65532
+  c4  seq:'abc',1.5            set1 1.5                -> '1.5'                      OK    rc=0 reported_len=0 error=0 post=DOUBLE/cs63/len23
+  c4  seq:42,1.5               set0 42                 -> '42'                       OK    rc=TRUNCATED reported_len=2 error=1 post=LONGLONG/cs63/len21
+  c4  seq:42,1.5               set1 1.5                -> '1.5'                      OK    rc=0 reported_len=0 error=0 post=DOUBLE/cs63/len23
+  c4  seq:1.5,'abc'            set0 1.5                -> '1.5'                      OK    rc=0 reported_len=0 error=0 post=DOUBLE/cs63/len23
+  c4  seq:1.5,'abc'            set1 'abc'              -> '0'                        WRONG rc=0 reported_len=0 error=0 post=DOUBLE/cs63/len23
+  c4  -2.2250738585072014e-308 set0 -2.2250738585072014e-308 -> '-2.2250738585072014e-308' OK    rc=0 reported_len=0 error=0 post=DOUBLE/cs63/len23
+VERDICT c4 empty buffer, refetch with at least 64 bytes: WRONG (1.5:OK 0.1:OK int42:OK date:OK str300:OK blob00ff:OK seq:NULL,1.5,42,NULL:OK seq:'abc',1.5:OK seq:42,1.5:OK seq:1.5,'abc':WRONG -2.2250738585072014e-308:OK)
+
+== c5: c2 plus re-prepare when a parameter changes its type
+  c5  1.5                      set0 1.5                -> '1.5'                      OK    post=DOUBLE/cs63 bound_as=DOUBLE
+  c5  0.1                      set0 0.10000000000000001 -> '0.10000000000000001'      OK    post=DOUBLE/cs63 bound_as=DOUBLE
+  c5  int42                    set0 42                 -> '42'                       OK    post=LONGLONG/cs63 bound_as=LONGLONG
+  c5  date                     set0 DATE'2024-01-02'   -> '2024-01-02'               OK    post=DATE/cs45 bound_as=DATE
+  c5  str300                   set0 str300             -> <300 bytes>                OK    post=VAR_STRING/cs45 bound_as=STRING
+  c5  blob00ff                 set0 blob(00ff)         -> '\x00\xff'                 OK    post=VAR_STRING/cs45 bound_as=STRING
+  c5  seq:NULL,1.5,42,NULL     set0 NULL               -> NULL                       OK    post=VAR_STRING/cs45 bound_as=STRING
+  c5  seq:NULL,1.5,42,NULL     set1 1.5                -> '1.5'                      OK    post=DOUBLE/cs63 bound_as=DOUBLE
+  c5  seq:NULL,1.5,42,NULL     set2 re-prepared
+  c5  seq:NULL,1.5,42,NULL     set2 42                 -> '42'                       OK    post=LONGLONG/cs63 bound_as=LONGLONG
+  c5  seq:NULL,1.5,42,NULL     set3 NULL               -> NULL                       OK    post=LONGLONG/cs63 bound_as=LONGLONG
+  c5  seq:'abc',1.5            set0 'abc'              -> 'abc'                      OK    post=VAR_STRING/cs45 bound_as=STRING
+  c5  seq:'abc',1.5            set1 re-prepared
+  c5  seq:'abc',1.5            set1 1.5                -> '1.5'                      OK    post=DOUBLE/cs63 bound_as=DOUBLE
+  c5  seq:42,1.5               set0 42                 -> '42'                       OK    post=LONGLONG/cs63 bound_as=LONGLONG
+  c5  seq:42,1.5               set1 re-prepared
+  c5  seq:42,1.5               set1 1.5                -> '1.5'                      OK    post=DOUBLE/cs63 bound_as=DOUBLE
+  c5  seq:1.5,'abc'            set0 1.5                -> '1.5'                      OK    post=DOUBLE/cs63 bound_as=DOUBLE
+  c5  seq:1.5,'abc'            set1 re-prepared
+  c5  seq:1.5,'abc'            set1 'abc'              -> 'abc'                      OK    post=VAR_STRING/cs45 bound_as=STRING
+  c5  -2.2250738585072014e-308 set0 -2.2250738585072014e-308 -> '-2.2250738585072014e-308' OK    post=DOUBLE/cs63 bound_as=DOUBLE
+VERDICT c5 c2 plus re-prepare when a parameter changes its type: OK (1.5:OK 0.1:OK int42:OK date:OK str300:OK blob00ff:OK seq:NULL,1.5,42,NULL:OK seq:'abc',1.5:OK seq:42,1.5:OK seq:1.5,'abc':OK -2.2250738585072014e-308:OK)
