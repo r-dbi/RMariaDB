@@ -93,7 +93,7 @@ pak::pak("r-dbi/RMariaDB")
 Discussions associated with DBI and related database packages take place on [R-SIG-DB](https://stat.ethz.ch/mailman/listinfo/r-sig-db).
 The website [Databases using R](https://solutions.posit.co/connections/db/) describes the tools and best practices in this ecosystem.
 
-Installation from source on Linux or OS X currently requires [`MariaDB Connector/C`](https://mariadb.com/kb/en/mariadb-connector-c/),
+Installation from source on Linux or OS X currently requires [`MariaDB Connector/C`](https://mariadb.org/download/?t=connector&p=connector-c),
 preferably in version 2.3.4/3.0.3 or later.
 With older versions, character and blob columns do not work reliably.
 Alternatively, Oracle's [libmysqlclient](https://packages.debian.org/stable/default-libmysqlclient-dev) can be used.
