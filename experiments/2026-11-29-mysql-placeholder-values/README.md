@@ -7,7 +7,7 @@ what type the prepare-time and post-execute metadata report for such columns;
 and which plain-C fetch strategies return the correct value.
 
 *When and on what:*
-2026-11-29, GitHub Actions `ubuntu-26.04` (image 20261122.9.1), gcc 15.2.0, in [run 46290841620](https://github.com/r-dbi/RMariaDB/actions/runs/46290841620).
+2026-11-29, GitHub Actions `ubuntu-26.04` (image 20261122.9.1), gcc 15.2.0, in [run 46290841620](https://github.com/r-dbi/RMariaDB/actions/runs/46290841620), reproduced unchanged in [run 46291919028](https://github.com/r-dbi/RMariaDB/actions/runs/46291919028).
 Servers: MariaDB 11.8.10 from ankane/setup-mariadb and MySQL 8.4.13 from ankane/setup-mysql.
 Clients: libmysqlclient 8.4.13 from Ubuntu, and libmariadb (Connector/C) 3.4.12 from the MariaDB repository on the MariaDB runner and 3.4.9 from Ubuntu on the MySQL runner.
 
@@ -110,7 +110,7 @@ The `output-*.txt` files beside this page are the program's output in that run, 
 
 ## Replicate
 
-Copy [`workflow.yaml`](workflow.yaml) to `.github/workflows/` on a branch, set that branch in its `on: push` trigger, push, and read the job summaries.
+Copy [`workflow.yaml`](workflow.yaml) to `.github/workflows/experiment-638.yaml` on a branch, the name its `paths` filter expects, set that branch in its `on: push` trigger, push, and read the job summaries.
 Each job takes under a minute.
 Against a local server, build with either client and run:
 
