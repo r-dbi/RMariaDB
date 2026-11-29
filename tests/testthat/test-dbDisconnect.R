@@ -63,10 +63,9 @@ test_that("a query or dbDisconnect() from an interrupt handler stops dbFetch() c
   )
 
   actions <- c("send", "disconnect")
-  # A MariaDB server on macOS can crash when libmysqlclient closes the
-  # connection while rows are still streaming (#651)
-  client_version <- mariadbClientLibraryVersions()[[2]]
-  if (Sys.info()[["sysname"]] == "Darwin" && client_version >= 50000) {
+  # A MariaDB server on macOS can crash when a client closes a TCP connection
+  # while rows are still streaming (#651)
+  if (Sys.info()[["sysname"]] == "Darwin") {
     actions <- "send"
   }
 
