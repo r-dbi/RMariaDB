@@ -93,21 +93,43 @@ test_that("dbColumnInfo() after dbBind() shows the type of the parameter (#604)"
 test_that("columns with a known type keep it after dbBind() (#604)", {
   con <- mariadbDefault()
   on.exit(dbDisconnect(con))
-  skip_if_not(is_mariadb_server(con), "MariaDB servers only")
 
-  # At prepare time, MariaDB reports DOUBLE for `? + 1`
-  expect_identical(
-    dbGetQuery(con, "SELECT ? + 1 AS x", params = list(c(NA, 1L)))$x,
-    c(NA, 2)
+  dbExecute(
+    con,
+    paste(
+      "CREATE TEMPORARY TABLE test_bind_604_known",
+      "(id INTEGER, d DOUBLE, i INTEGER, s VARCHAR(10), dt DATE)"
+    )
   )
-  expect_identical(
-    dbGetQuery(con, "SELECT ? + 1 AS x", params = list(c(1L, NA)))$x,
-    c(2, NA)
+  dbExecute(
+    con,
+    paste(
+      "INSERT INTO test_bind_604_known VALUES",
+      "(1, NULL, NULL, NULL, NULL), (2, 1.5, 2, 'a', '2024-03-15')"
+    )
   )
-  expect_identical(
-    dbGetQuery(con, "SELECT ? + 1 AS x", params = list(1:2))$x,
-    c(2, 3)
+
+  # The first set binds NULL and selects nothing, the second a row of NULLs
+  out <- dbGetQuery(
+    con,
+    "SELECT d, i, s, dt FROM test_bind_604_known WHERE id = ?",
+    params = list(c(NA, 1L, 2L))
   )
+  expect_identical(out$d, c(NA, 1.5))
+  expect_identical(out$i, c(NA, 2L))
+  expect_identical(out$s, c(NA, "a"))
+  expect_identical(out$dt, as.Date(c(NA, "2024-03-15")))
+
+  # The same with a NULL for a placeholder that is not in the result
+  out <- dbGetQuery(
+    con,
+    "SELECT d, i, s, dt FROM test_bind_604_known WHERE ? IS NULL OR id = ? ORDER BY id",
+    params = list(c(NA, 0L), c(NA, 2L))
+  )
+  expect_identical(out$d, c(NA, 1.5, 1.5))
+  expect_identical(out$i, c(NA, 2L, 2L))
+  expect_identical(out$s, c(NA, "a", "a"))
+  expect_identical(out$dt, as.Date(c(NA, "2024-03-15", "2024-03-15")))
 })
 
 test_that("a zero-length binary column stays a blob with parameters (#604)", {
