@@ -9,9 +9,10 @@ cpp11::external_pointer<DbResult> result_create(
   bool is_statement = false,
   bool immediate = false
 ) {
-  (*con)->check_connection();
+  const DbConnectionPtr& conn = connection_ptr(con);
+  conn->check_connection();
   DbResult* res =
-    MariaResult::create_and_send_query(*con, sql, is_statement, immediate);
+    MariaResult::create_and_send_query(conn, sql, is_statement, immediate);
   return cpp11::external_pointer<DbResult>(res, true);
 }
 
