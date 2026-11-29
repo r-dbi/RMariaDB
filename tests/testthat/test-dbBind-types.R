@@ -77,3 +77,84 @@ test_that("dbColumnInfo() after dbBind() shows the type of the parameter (#604)"
   expect_identical(dbColumnInfo(res)$type, "double")
   expect_identical(dbFetch(res)$x, 2.5)
 })
+
+test_that("columns with a known type keep it after dbBind() (#604)", {
+  con <- mariadbDefault()
+  on.exit(dbDisconnect(con))
+
+  expect_identical(
+    dbGetQuery(con, "SELECT ? + 1 AS x", params = list(c(NA, 1L)))$x,
+    c(NA, 2)
+  )
+  expect_identical(
+    dbGetQuery(con, "SELECT ? + 1 AS x", params = list(c(1L, NA)))$x,
+    c(2, NA)
+  )
+  expect_identical(
+    dbGetQuery(con, "SELECT ? + 1 AS x", params = list(1:2))$x,
+    c(2, 3)
+  )
+})
+
+test_that("a zero-length binary column stays a blob with parameters (#604)", {
+  con <- mariadbDefault()
+  on.exit(dbDisconnect(con))
+
+  out <- dbGetQuery(
+    con,
+    "SELECT CAST('' AS BINARY(0)) AS b, ? AS y",
+    params = list(1L)
+  )
+  expect_s3_class(out$b, "blob")
+  expect_identical(out$y, 1L)
+})
+
+test_that("a NULL column stays integer with parameters (#604)", {
+  con <- mariadbDefault()
+  on.exit(dbDisconnect(con))
+
+  out <- dbGetQuery(con, "SELECT NULL AS n, ? AS y", params = list(1L))
+  expect_identical(out$n, NA_integer_)
+  expect_identical(out$y, 1L)
+})
+
+test_that("a type change between parameter sets leaves the result usable (#604)", {
+  con <- mariadbDefault()
+  on.exit(dbDisconnect(con))
+
+  res <- dbSendQuery(con, "SELECT IF(?, ?, ?) AS x")
+  on.exit(dbClearResult(res), add = TRUE, after = FALSE)
+
+  dbBind(res, list(c(1L, 0L), c(1L, NA), c(NA, "a")))
+  expect_error(dbFetch(res), "has type string for this set of parameters")
+  expect_identical(dbFetch(res)$x, integer())
+  expect_true(dbHasCompleted(res))
+
+  dbBind(res, list(1L, 2L, NA_integer_))
+  expect_identical(dbFetch(res)$x, 2L)
+})
+
+test_that("an NA integer parameter in the first set keeps a column integer (#604)", {
+  con <- mariadbDefault()
+  on.exit(dbDisconnect(con))
+
+  out <- dbGetQuery(
+    con,
+    "SELECT IF(?, ?, ?) AS x",
+    params = list(c(0L, 1L), c(NA, 5L), c(NA, NA_integer_))
+  )
+  expect_identical(out$x, c(NA, 5L))
+})
+
+test_that("a NULL column stays integer with an NA integer parameter (#604)", {
+  con <- mariadbDefault()
+  on.exit(dbDisconnect(con))
+
+  out <- dbGetQuery(
+    con,
+    "SELECT NULL AS n, ? AS y",
+    params = list(NA_integer_)
+  )
+  expect_identical(out$n, NA_integer_)
+  expect_identical(out$y, NA_integer_)
+})

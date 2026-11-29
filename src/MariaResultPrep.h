@@ -26,6 +26,8 @@ class MariaResultPrep : boost::noncopyable, public MariaResultImpl {
 
   std::vector<MariaFieldType> types_;
   std::vector<std::string> names_;
+  // Columns whose type is unknown at prepare time, see update_metadata()
+  std::vector<bool> unknown_types_;
   MariaBinding bindingInput_;
   MariaRow bindingOutput_;
 

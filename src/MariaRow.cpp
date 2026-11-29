@@ -135,7 +135,7 @@ SEXP MariaRow::value_raw(int j) {
 
   fetch_buffer(j);
   SEXP bytes = Rf_allocVector(RAWSXP, lengths_[j]);
-  memcpy(RAW(bytes), &buffers_[j][0], lengths_[j]);
+  memcpy(RAW(bytes), buffers_[j].data(), lengths_[j]);
 
   return bytes;
 }
