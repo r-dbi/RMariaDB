@@ -6,6 +6,7 @@
 #include "DbConnection.h"
 #include <mysqld_error.h>
 #include "MariaResult.h"
+#include "DeferredWarnings.h"
 
 MariaResultPrep::MariaResultPrep(
   const DbConnectionPtr& pConn,
@@ -180,7 +181,7 @@ cpp11::list MariaResultPrep::fetch(int n_max) {
   }
   if (!has_result()) {
     if (names_.size() == 0) {
-      cpp11::warning(
+      defer_warning(
         "Use dbExecute() instead of dbGetQuery() for statements, and also "
         "avoid dbFetch()"
       );

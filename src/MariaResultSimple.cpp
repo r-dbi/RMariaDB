@@ -2,6 +2,7 @@
 
 #include "MariaResultSimple.h"
 #include "DbConnection.h"
+#include "DeferredWarnings.h"
 
 MariaResultSimple::MariaResultSimple(
   const DbConnectionPtr& pConn,
@@ -36,7 +37,7 @@ cpp11::list MariaResultSimple::get_column_info() {
 }
 
 cpp11::list MariaResultSimple::fetch(int /*n_max*/) {
-  cpp11::warning(
+  defer_warning(
     "Use dbExecute() instead of dbGetQuery() for statements, and also avoid "
     "dbFetch()"
   );
