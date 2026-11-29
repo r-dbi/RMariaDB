@@ -60,6 +60,7 @@ private:
 
 private:
   void cache_metadata();
+  void update_metadata(bool first_set);
 };
 
 #endif
