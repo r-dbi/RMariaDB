@@ -90,6 +90,7 @@ test_that("methods of a closed connection fail cleanly (#637)", {
   expect_error(dbQuoteString(conn, "a"), msg)
   expect_error(dbGetInfo(conn), msg)
   expect_error(dbWriteTable(conn, "test637", data.frame(a = 1L)), msg)
+  expect_error(dbExistsTable(conn, "test637"), msg)
 
   expect_warning(dbDisconnect(conn), "Already disconnected")
 })
