@@ -45,6 +45,12 @@ runs:
         prefix="$(brew --prefix mysql-client)"
         echo PATH="${prefix}/bin:${PATH}" | tee -a $GITHUB_ENV
         echo PKG_CONFIG_PATH="${prefix}/lib/pkgconfig" | tee -a $GITHUB_ENV
+        # `mysql_config --libs` lists -lzstd -lssl -lcrypto without any -L
+        # for them; Apple's ld honors LIBRARY_PATH.
+        # openssl@3 is keg-only, so its lib directory is added explicitly.
+        brew install zstd openssl@3
+        libpath="$(brew --prefix)/lib:$(brew --prefix openssl@3)/lib"
+        echo LIBRARY_PATH="${libpath}${LIBRARY_PATH:+:$LIBRARY_PATH}" | tee -a $GITHUB_ENV
       shell: bash
 
     - name: Check MySQL client (macOS)
