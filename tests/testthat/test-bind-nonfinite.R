@@ -303,7 +303,7 @@ test_that("dbWriteTable(overwrite = TRUE) keeps the old table on out-of-range ti
 
   name <- "bind_overwrite_keep"
   dbWriteTable(con, name, data.frame(a = 1:3, b = c("x", "y", "z")), overwrite = TRUE)
-  on.exit(dbRemoveTable(con, name, fail_if_missing = FALSE), add = TRUE)
+  on.exit(dbRemoveTable(con, name, fail_if_missing = FALSE), add = TRUE, after = FALSE)
 
   new <- data.frame(ts = .POSIXct(c(0, 1e13), tz = "UTC"))
   expect_error(dbWriteTable(con, name, new, overwrite = TRUE))
