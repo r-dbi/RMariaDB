@@ -1,5 +1,10 @@
 # The type of a result column that is just a placeholder
 # is known only after the parameters are bound (#604).
+#
+# MySQL servers differ from MariaDB servers (#638):
+# an integer parameter gives a BIGINT column,
+# and a NULL parameter leaves the type of the previous execution,
+# a string at prepare time.
 
 test_that("placeholder columns keep the type of the parameter (#604)", {
   con <- mariadbDefault()
@@ -23,7 +28,7 @@ test_that("placeholder columns keep the type of the parameter (#604)", {
   )
   expect_identical(
     dbGetQuery(con, "SELECT ? AS x", params = list(NA_real_))$x,
-    NA_real_
+    if (is_mariadb_server(con)) NA_real_ else NA_character_
   )
 })
 
@@ -40,9 +45,20 @@ test_that("placeholder columns with several parameter sets (#604)", {
     c(NA, "a")
   )
   expect_identical(
-    dbGetQuery(con, "SELECT ? AS x", params = list(c(NA, 1.5, 2.5)))$x,
-    c(NA, 1.5, 2.5)
+    dbGetQuery(con, "SELECT ? AS x", params = list(c(1.5, NA, 2.5)))$x,
+    c(1.5, NA, 2.5)
   )
+  if (is_mariadb_server(con)) {
+    expect_identical(
+      dbGetQuery(con, "SELECT ? AS x", params = list(c(NA, 1.5, 2.5)))$x,
+      c(NA, 1.5, 2.5)
+    )
+  } else {
+    expect_error(
+      dbGetQuery(con, "SELECT ? AS x", params = list(c(NA, 1.5, 2.5))),
+      "has type double for this set of parameters, but string"
+    )
+  }
   expect_identical(
     dbGetQuery(
       con,
@@ -59,7 +75,11 @@ test_that("NULL in the first parameter set (#604)", {
 
   params <- list(blob::blob(NULL, as.raw(1:3)))
   out <- dbGetQuery(con, "SELECT ? AS x", params = params)
-  expect_identical(out$x, blob::blob(NULL, as.raw(1:3)))
+  if (is_mariadb_server(con)) {
+    expect_identical(out$x, blob::blob(NULL, as.raw(1:3)))
+  } else {
+    expect_identical(out$x, c(NA, rawToChar(as.raw(1:3))))
+  }
 })
 
 test_that("dbColumnInfo() after dbBind() shows the type of the parameter (#604)", {
@@ -113,7 +133,11 @@ test_that("a zero-length binary column stays a blob with parameters (#604)", {
     params = list(1L)
   )
   expect_s3_class(out$b, "blob")
-  expect_identical(out$y, 1L)
+  if (is_mariadb_server(con)) {
+    expect_identical(out$y, 1L)
+  } else {
+    expect_identical(out$y, bit64::as.integer64(1))
+  }
 })
 
 test_that("a NULL column stays integer with parameters (#604)", {
@@ -122,7 +146,11 @@ test_that("a NULL column stays integer with parameters (#604)", {
 
   out <- dbGetQuery(con, "SELECT NULL AS n, ? AS y", params = list(1L))
   expect_identical(out$n, NA_integer_)
-  expect_identical(out$y, 1L)
+  if (is_mariadb_server(con)) {
+    expect_identical(out$y, 1L)
+  } else {
+    expect_identical(out$y, bit64::as.integer64(1))
+  }
 })
 
 test_that("a type change between parameter sets leaves the result usable (#604)", {
@@ -133,24 +161,38 @@ test_that("a type change between parameter sets leaves the result usable (#604)"
   on.exit(dbClearResult(res), add = TRUE, after = FALSE)
 
   dbBind(res, list(c(1L, 0L), c(1L, NA), c(NA, "a")))
-  expect_error(dbFetch(res), "has type string for this set of parameters")
-  expect_identical(dbFetch(res)$x, integer())
-  expect_true(dbHasCompleted(res))
+  if (is_mariadb_server(con)) {
+    expect_error(dbFetch(res), "has type string for this set of parameters")
+    expect_identical(dbFetch(res)$x, integer())
+    expect_true(dbHasCompleted(res))
 
-  dbBind(res, list(1L, 2L, NA_integer_))
-  expect_identical(dbFetch(res)$x, 2L)
+    dbBind(res, list(1L, 2L, NA_integer_))
+    expect_identical(dbFetch(res)$x, 2L)
+  } else {
+    # The type of the first execution sticks
+    expect_identical(dbFetch(res)$x, bit64::as.integer64(c(1, 0)))
+    expect_true(dbHasCompleted(res))
+
+    dbBind(res, list(1L, 2L, NA_integer_))
+    expect_identical(dbFetch(res)$x, bit64::as.integer64(2))
+  }
 })
 
 test_that("an NA integer parameter in the first set keeps a column integer (#604)", {
   con <- mariadbDefault()
   on.exit(dbDisconnect(con))
 
-  out <- dbGetQuery(
-    con,
-    "SELECT IF(?, ?, ?) AS x",
-    params = list(c(0L, 1L), c(NA, 5L), c(NA, NA_integer_))
-  )
-  expect_identical(out$x, c(NA, 5L))
+  sql <- "SELECT IF(?, ?, ?) AS x"
+  params <- list(c(0L, 1L), c(NA, 5L), c(NA, NA_integer_))
+  if (is_mariadb_server(con)) {
+    out <- dbGetQuery(con, sql, params = params)
+    expect_identical(out$x, c(NA, 5L))
+  } else {
+    expect_error(
+      dbGetQuery(con, sql, params = params),
+      "has type integer64 for this set of parameters, but string"
+    )
+  }
 })
 
 test_that("a NULL column stays integer with an NA integer parameter (#604)", {
@@ -163,5 +205,9 @@ test_that("a NULL column stays integer with an NA integer parameter (#604)", {
     params = list(NA_integer_)
   )
   expect_identical(out$n, NA_integer_)
-  expect_identical(out$y, NA_integer_)
+  if (is_mariadb_server(con)) {
+    expect_identical(out$y, NA_integer_)
+  } else {
+    expect_identical(out$y, NA_character_)
+  }
 })
