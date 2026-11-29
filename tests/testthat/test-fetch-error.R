@@ -11,6 +11,6 @@ test_that("an error during a fetch reports the server's message (#603)", {
   expect_error(dbGetQuery(con, sql), "Subquery returns more than 1 row [1242]", fixed = TRUE)
 
   rs <- dbSendQuery(con, sql)
+  on.exit(dbClearResult(rs), add = TRUE, after = FALSE)
   expect_error(dbFetch(rs), "Subquery returns more than 1 row [1242]", fixed = TRUE)
-  dbClearResult(rs)
 })

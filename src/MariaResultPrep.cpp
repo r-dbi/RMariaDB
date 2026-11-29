@@ -237,8 +237,12 @@ void MariaResultPrep::throw_error() {
   // when the server fails during a fetch.
   // The connection holds it then (#603).
   if (mysql_stmt_errno(pStatement_) == 0) {
+    // The connection is NULL after it was closed.
     MYSQL* conn = pConn_->get_conn();
-    cpp11::stop("%s [%i]", mysql_error(conn), mysql_errno(conn));
+    if (conn != NULL && mysql_errno(conn) != 0) {
+      cpp11::stop("%s [%i]", mysql_error(conn), mysql_errno(conn));
+    }
+    cpp11::stop("Error fetching row");
   }
 
   cpp11::stop(
