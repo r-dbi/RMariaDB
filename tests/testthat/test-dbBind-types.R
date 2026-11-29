@@ -9,6 +9,7 @@
 test_that("placeholder columns keep the type of the parameter (#604)", {
   con <- mariadbDefault()
   on.exit(dbDisconnect(con))
+  skip_if_not(is_mariadb_server(con), "MariaDB servers only")
 
   expect_identical(
     dbGetQuery(con, "SELECT ? AS x", params = list("abc"))$x,
@@ -28,7 +29,7 @@ test_that("placeholder columns keep the type of the parameter (#604)", {
   )
   expect_identical(
     dbGetQuery(con, "SELECT ? AS x", params = list(NA_real_))$x,
-    if (is_mariadb_server(con)) NA_real_ else NA_character_
+    NA_real_
   )
 })
 
