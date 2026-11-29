@@ -4,7 +4,7 @@
 
 - `INT UNSIGNED` columns are returned as numeric, exact over their full range,
   instead of as integer, which turned values above 2147483647 into negative values or `NA` (#639).
-  Use `as.integer()` on the column where code relies on an integer.
+  Use `as.integer()` on the column where code relies on an integer and all values fit one.
   `BIGINT UNSIGNED` and the other integer types are returned as before.
 
   ```r
