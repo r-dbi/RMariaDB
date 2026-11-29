@@ -190,7 +190,7 @@ void DbConnection::disconnect() {
   if (has_query()) {
     defer_warning(
       "There is a result object still in use.\n"
-      "The connection will be automatically released when it is closed"
+      "It has been closed with the connection."
     );
   }
 
@@ -199,6 +199,14 @@ void DbConnection::disconnect() {
   } catch (...) {};
 
   pConn_ = NULL;
+
+  // Close the result only after the connection: mysql_close() detaches its
+  // statements, so that mysql_stmt_close() only frees memory instead of
+  // reading the remaining rows of an unbuffered result.
+  // The result becomes invalid and its methods fail cleanly (#615).
+  if (pCurrentResult_ != NULL) {
+    reset_current_result(pCurrentResult_);
+  }
 }
 
 bool DbConnection::is_valid() {
