@@ -8,6 +8,10 @@ test_that("dbClearResult() from a warning handler during dbFetch() works (#601)"
     res <- withCallingHandlers(
       dbFetch(rs),
       warning = function(w) {
+        # Only our warning, unrelated ones are not under test
+        if (!grepl("dbExecute()", conditionMessage(w), fixed = TRUE)) {
+          return()
+        }
         messages <<- c(messages, conditionMessage(w))
         dbClearResult(rs)
         invokeRestart("muffleWarning")
@@ -68,6 +72,9 @@ test_that("dbClearResult() from a handler for cancelling the previous query work
   rs2 <- withCallingHandlers(
     dbSendQuery(conn, "SELECT 2 AS a"),
     warning = function(w) {
+      if (conditionMessage(w) != "Cancelling previous query") {
+        return()
+      }
       messages <<- c(messages, conditionMessage(w))
       dbClearResult(rs1)
       invokeRestart("muffleWarning")
@@ -112,7 +119,12 @@ test_that("cancelling the previous query still warns", {
   expect_equal(dbFetch(rs2)$a, 2)
 })
 
-test_that("a leaked connection warns without calling R from its destructor", {
+test_that("a leaked connection warns at top level, not in an unrelated call", {
+  leak_msg <- "call dbDisconnect() when finished working with a connection"
+  # Signal what earlier tests leaked, so that only our leak is queued
+  invisible(gc())
+  suppressWarnings(raise_toplevel_warnings())
+
   conn <- mariadbDefault()
   on.exit(dbDisconnect(conn), add = TRUE)
 
@@ -122,9 +134,15 @@ test_that("a leaked connection warns without calling R from its destructor", {
   })
   # Used to terminate R: the warning became an error inside the destructor
   withr::with_options(list(warn = 2), invisible(gc()))
-  expect_warning(
-    dbGetQuery(conn, "SELECT 1 AS a"),
-    "call dbDisconnect() when finished working with a connection",
-    fixed = TRUE
+
+  # A healthy call is unaffected, even with warn = 2
+  res <- withr::with_options(
+    list(warn = 2),
+    dbGetQuery(conn, "SELECT 1 AS a")
   )
+  expect_equal(res$a, 1)
+
+  # The task callback signals the warning after the top-level call
+  expect_warning(raise_toplevel_warnings(), leak_msg, fixed = TRUE)
+  expect_length(take_toplevel_warnings(), 0)
 })

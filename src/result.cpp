@@ -10,9 +10,6 @@ cpp11::external_pointer<DbResult> result_create(
   bool is_statement = false,
   bool immediate = false
 ) {
-  // Left over from a destructor that ran during garbage collection.
-  raise_deferred_warnings();
-
   (*con)->check_connection();
   if ((*con)->has_query()) {
     // Before any C++ work: a calling handler may clear the previous result
