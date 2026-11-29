@@ -2,7 +2,9 @@ test_that("an error during a fetch reports the server's message (#603)", {
   con <- mariadbDefault()
   on.exit(dbDisconnect(con))
 
-  dbExecute(con, "CREATE TEMPORARY TABLE t603 (a INT)")
+  # MySQL cannot refer to a temporary table twice in one query
+  dbExecute(con, "CREATE TABLE t603 (a INT)")
+  on.exit(dbExecute(con, "DROP TABLE t603"), add = TRUE, after = FALSE)
   dbExecute(con, "INSERT INTO t603 VALUES (1), (2), (3), (4), (5), (6)")
   # The subquery returns more than one row from a = 4 on,
   # so the server fails in the middle of the result.

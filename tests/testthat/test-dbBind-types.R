@@ -82,17 +82,24 @@ test_that("columns with a known type keep it after dbBind() (#604)", {
   con <- mariadbDefault()
   on.exit(dbDisconnect(con))
 
+  # At prepare time, MariaDB reports DOUBLE for `? + 1`, MySQL reports BIGINT
+  if (is_mariadb_server(con)) {
+    expected <- function(x) x
+  } else {
+    expected <- bit64::as.integer64
+  }
+
   expect_identical(
     dbGetQuery(con, "SELECT ? + 1 AS x", params = list(c(NA, 1L)))$x,
-    c(NA, 2)
+    expected(c(NA, 2))
   )
   expect_identical(
     dbGetQuery(con, "SELECT ? + 1 AS x", params = list(c(1L, NA)))$x,
-    c(2, NA)
+    expected(c(2, NA))
   )
   expect_identical(
     dbGetQuery(con, "SELECT ? + 1 AS x", params = list(1:2))$x,
-    c(2, 3)
+    expected(c(2, 3))
   )
 })
 

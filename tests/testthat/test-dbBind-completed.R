@@ -2,29 +2,30 @@ test_that("dbHasCompleted() loop fetches all rows after dbBind() of a query (#60
   con <- mariadbDefault()
   on.exit(dbDisconnect(con))
 
-  rs <- dbSendQuery(con, "SELECT ? AS x")
+  # CAST() gives the same column type with MariaDB and MySQL
+  rs <- dbSendQuery(con, "SELECT CAST(? AS CHAR) AS x")
   on.exit(dbClearResult(rs), add = TRUE, after = FALSE)
 
   dbBind(rs, list(1:3))
   expect_false(dbHasCompleted(rs))
   expect_equal(dbGetRowCount(rs), 0)
 
-  out <- integer()
+  out <- character()
   while (!dbHasCompleted(rs)) {
     out <- c(out, dbFetch(rs, n = 2)$x)
   }
-  expect_equal(out, 1:3)
+  expect_equal(out, c("1", "2", "3"))
   expect_equal(dbGetRowCount(rs), 3)
 
   dbBind(rs, list(4:5))
   expect_false(dbHasCompleted(rs))
   expect_equal(dbGetRowCount(rs), 0)
 
-  out <- integer()
+  out <- character()
   while (!dbHasCompleted(rs)) {
     out <- c(out, dbFetch(rs, n = 1)$x)
   }
-  expect_equal(out, 4:5)
+  expect_equal(out, c("4", "5"))
   expect_equal(dbGetRowCount(rs), 2)
 })
 
@@ -32,7 +33,8 @@ test_that("dbGetRowCount() counts the rows since the last dbBind() of a query (#
   con <- mariadbDefault()
   on.exit(dbDisconnect(con))
 
-  rs <- dbSendQuery(con, "SELECT ? AS x")
+  # CAST() gives the same column type with MariaDB and MySQL
+  rs <- dbSendQuery(con, "SELECT CAST(? AS CHAR) AS x")
   on.exit(dbClearResult(rs), add = TRUE, after = FALSE)
 
   dbBind(rs, list(1:3))
@@ -48,7 +50,7 @@ test_that("dbGetRowCount() counts the rows since the last dbBind() of a query (#
   # Rebinding without fetching first
   dbBind(rs, list(1:4))
   dbBind(rs, list(1L))
-  expect_equal(dbFetch(rs)$x, 1L)
+  expect_equal(dbFetch(rs)$x, "1")
   expect_equal(dbGetRowCount(rs), 1)
 
   dbBind(rs, list(integer()))
