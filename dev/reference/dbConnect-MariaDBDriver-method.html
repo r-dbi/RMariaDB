@@ -158,7 +158,10 @@ This capability is disabled by default on the server side for recent versions of
 
 <dt id="arg-bigint">bigint<a class="anchor" aria-label="anchor" href="#arg-bigint"></a></dt>
 <dd><p>The R type that 64-bit integer types should be mapped to,
-default is <a href="https://bit64.r-lib.org/reference/bit64-package.html" class="external-link">bit64::integer64</a>, which allows the full range of 64 bit integers.</p></dd>
+default is <a href="https://bit64.r-lib.org/reference/bit64-package.html" class="external-link">bit64::integer64</a>, which allows the full range of 64 bit integers.
+This applies to BIGINT columns only:
+INT UNSIGNED columns, and expressions the server types as INT UNSIGNED such as <code>CONNECTION_ID()</code> and <code>CRC32()</code>,
+are returned as numeric, which holds their full range exactly.</p></dd>
 
 
 <dt id="arg-timeout">timeout<a class="anchor" aria-label="anchor" href="#arg-timeout"></a></dt>

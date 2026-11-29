@@ -138,7 +138,10 @@ dbConnect(
 
   The R type that 64-bit integer types should be mapped to, default is
   [bit64::integer64](https://bit64.r-lib.org/reference/bit64-package.html),
-  which allows the full range of 64 bit integers.
+  which allows the full range of 64 bit integers. This applies to BIGINT
+  columns only: INT UNSIGNED columns, and expressions the server types
+  as INT UNSIGNED such as `CONNECTION_ID()` and `CRC32()`, are returned
+  as numeric, which holds their full range exactly.
 
 - timeout:
 
