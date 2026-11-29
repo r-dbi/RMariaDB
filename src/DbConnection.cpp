@@ -10,7 +10,8 @@ DbConnection::~DbConnection() {
   if (is_valid()) {
     // Queue only, a destructor must not call into R.
     // The next entry point that raises deferred warnings signals it.
-    defer_warning("call dbDisconnect() when finished working with a connection"
+    defer_warning(
+      "call dbDisconnect() when finished working with a connection"
     );
     disconnect();
   }
