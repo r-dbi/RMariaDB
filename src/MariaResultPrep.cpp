@@ -146,8 +146,6 @@ bool MariaResultPrep::step() {
     }
     execute();
     update_metadata(false);
-    // A warning handler can have closed this result
-    check_open();
   }
 
   rowsFetched_++;

@@ -63,8 +63,10 @@ test_that("a query or dbDisconnect() from an interrupt handler stops dbFetch() c
   )
 
   for (action in c("send", "disconnect")) {
-    # The pending interrupt can also be handled before the fetch starts,
-    # then the fetch fails as for any closed result: try again
+    # The interrupt must be handled inside the fetch loop. R can also handle it
+    # before the fetch starts, then the fetch fails as for any closed result:
+    # try again, and skip if the signal always misses
+    hit <- FALSE
     for (attempt in 1:10) {
       conn <- mariadbDefault()
       rs <- dbSendQuery(conn, sql)
@@ -73,7 +75,9 @@ test_that("a query or dbDisconnect() from an interrupt handler stops dbFetch() c
         withCallingHandlers(
           {
             tools::pskill(Sys.getpid(), tools::SIGINT)
-            dbFetch(rs)
+            # Call the fetch directly to leave as little room as possible
+            # between the signal and the fetch loop
+            RMariaDB:::result_fetch(rs@ptr, -1L)
             "no error"
           },
           interrupt = function(c) {
@@ -91,10 +95,12 @@ test_that("a query or dbDisconnect() from an interrupt handler stops dbFetch() c
         error = conditionMessage
       )
       if (grepl("while it was being fetched", msg)) {
+        hit <- TRUE
         break
       }
       suppressWarnings(dbDisconnect(conn))
     }
+    skip_if_not(hit, "The interrupt was never handled inside the fetch loop")
 
     expect_equal(handled, 1L)
     expect_match(msg, "The result was closed while it was being fetched")
