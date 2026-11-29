@@ -1,11 +1,32 @@
 #include "pch.h"
 
 #include <algorithm>
+#include <cctype>
 
 #include "MariaResultPrep.h"
 #include "DbConnection.h"
 #include <mysqld_error.h>
 #include "MariaResult.h"
+
+static bool is_mariadb_server(MYSQL* conn) {
+  std::string info(mysql_get_server_info(conn));
+  std::transform(info.begin(), info.end(), info.begin(), ::tolower);
+  return info.find("mariadb") != std::string::npos;
+}
+
+static bool is_string_field(const MYSQL_FIELD& field) {
+  return field.type == MYSQL_TYPE_STRING ||
+         field.type == MYSQL_TYPE_VAR_STRING ||
+         field.type == MYSQL_TYPE_VARCHAR;
+}
+
+// See update_metadata()
+static bool is_unknown_type(const MYSQL_FIELD& field, bool mysql_server) {
+  if (field.type == MYSQL_TYPE_NULL) {
+    return true;
+  }
+  return mysql_server && is_string_field(field) && field.charsetnr != 63;
+}
 
 MariaResultPrep::MariaResultPrep(
   const DbConnectionPtr& pConn,
@@ -57,9 +78,12 @@ void MariaResultPrep::send_query(const std::string& sql) {
     bindingOutput_.setup(pStatement_, types_);
 
     unknown_types_.assign(nCols_, false);
-    MYSQL_FIELD* fields = mysql_fetch_fields(pSpec_);
-    for (int i = 0; i < nCols_; ++i) {
-      unknown_types_[i] = nParams_ > 0 && fields[i].type == MYSQL_TYPE_NULL;
+    if (nParams_ > 0) {
+      bool mysql_server = !is_mariadb_server(pConn_->get_conn());
+      MYSQL_FIELD* fields = mysql_fetch_fields(pSpec_);
+      for (int i = 0; i < nCols_; ++i) {
+        unknown_types_[i] = is_unknown_type(fields[i], mysql_server);
+      }
     }
   }
 }
@@ -292,10 +316,13 @@ void MariaResultPrep::cache_metadata() {
   }
 }
 
-// At prepare time, the server reports MYSQL_TYPE_NULL
+// At prepare time, a MariaDB server reports MYSQL_TYPE_NULL
 // for a result column that is just a placeholder, as in `SELECT ? AS x`.
+// A MySQL server reports a non-binary string type instead.
 // The actual type is known only after mysql_stmt_execute() (#604),
 // so the metadata of these columns is read again after each execution.
+// With MySQL, these are all non-binary string columns.
+// One that still has a string type after the execution stays a string.
 // All other columns keep the type reported at prepare time,
 // even if an execution reports a different one,
 // as for `SELECT ? + 1` with an integer parameter.
@@ -326,9 +353,7 @@ static bool is_null_column(const MYSQL_FIELD& field) {
   if (field.type == MYSQL_TYPE_NULL) {
     return true;
   }
-  bool string =
-    field.type == MYSQL_TYPE_STRING || field.type == MYSQL_TYPE_VAR_STRING;
-  return string && field.charsetnr == 63 && field.length == 0;
+  return is_string_field(field) && field.charsetnr == 63 && field.length == 0;
 }
 
 void MariaResultPrep::update_metadata(bool first_set) {
