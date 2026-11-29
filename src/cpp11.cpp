@@ -6,6 +6,21 @@
 #include <R_ext/Visibility.h>
 
 // MariaAltrep.cpp
+void altrep_register_wrapper_(SEXP x, SEXP wrapper);
+extern "C" SEXP _RMariaDB_altrep_register_wrapper_(SEXP x, SEXP wrapper) {
+  BEGIN_CPP11
+    altrep_register_wrapper_(cpp11::as_cpp<cpp11::decay_t<SEXP>>(x), cpp11::as_cpp<cpp11::decay_t<SEXP>>(wrapper));
+    return R_NilValue;
+  END_CPP11
+}
+// MariaAltrep.cpp
+SEXP altrep_unwrap_(SEXP x);
+extern "C" SEXP _RMariaDB_altrep_unwrap_(SEXP x) {
+  BEGIN_CPP11
+    return cpp11::as_sexp(altrep_unwrap_(cpp11::as_cpp<cpp11::decay_t<SEXP>>(x)));
+  END_CPP11
+}
+// MariaAltrep.cpp
 cpp11::strings uint64_to_character_(SEXP x);
 extern "C" SEXP _RMariaDB_uint64_to_character_(SEXP x) {
   BEGIN_CPP11
@@ -210,6 +225,8 @@ static const R_CallMethodDef CallEntries[] = {
     {"_RMariaDB_altrep_class_",                (DL_FUNC) &_RMariaDB_altrep_class_,                 1},
     {"_RMariaDB_altrep_is_materialized_",      (DL_FUNC) &_RMariaDB_altrep_is_materialized_,       1},
     {"_RMariaDB_altrep_materialize_",          (DL_FUNC) &_RMariaDB_altrep_materialize_,           1},
+    {"_RMariaDB_altrep_register_wrapper_",     (DL_FUNC) &_RMariaDB_altrep_register_wrapper_,      2},
+    {"_RMariaDB_altrep_unwrap_",               (DL_FUNC) &_RMariaDB_altrep_unwrap_,                1},
     {"_RMariaDB_connection_begin_transaction", (DL_FUNC) &_RMariaDB_connection_begin_transaction,  1},
     {"_RMariaDB_connection_commit",            (DL_FUNC) &_RMariaDB_connection_commit,             1},
     {"_RMariaDB_connection_create",            (DL_FUNC) &_RMariaDB_connection_create,            16},

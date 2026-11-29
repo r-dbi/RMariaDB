@@ -47,13 +47,17 @@ and \code{NA} with a warning for values of 2^63 and above.
 \item Subsetting with \code{[} keeps the class and the exact values.
 }
 
-Where elements are modified, the methods use the new doubles instead.
+Where elements are modified, the methods use the new doubles instead,
+except where a new value rounds to the same double as the fetched value:
+then the methods still use the fetched value.
 Values that are not integers in the range from 0 to 2^64 - 1 give \code{NA}
 with \code{as.character()}.
 Arithmetic and \code{c()} return plain doubles.
-Arithmetic and comparison with a \link[bit64:integer64]{bit64::integer64} operand
+From R 4.3.0, arithmetic and comparison with a \link[bit64:integer64]{bit64::integer64} operand
 convert the \code{mariadb_uint64} operand with \code{as.integer64()}
 and return integer64 or logical vectors.
+Earlier versions of R warn about incompatible methods
+and return wrong results.
 \code{\link[=saveRDS]{saveRDS()}} stores the rounded doubles.
 
 The other \code{bigint} values map \verb{BIGINT UNSIGNED} columns

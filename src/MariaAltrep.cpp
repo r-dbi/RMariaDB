@@ -617,8 +617,45 @@ cpp11::list df_from_chunk(const MariaChunkPtr& chunk, MariaBigint bigint) {
 // where its double still equals that value, i.e., where it was not modified.
 // Otherwise, they convert the double.
 
+// R wraps a shared vector of 64 or more elements in a wrapper object
+// when its attributes are set, as by `names<-`, `attr<-` and structure().
+// The wrapper keeps the wrapped vector in data1, which stays current
+// because the wrapper writes through to it, or to a duplicate it stores there.
+// The class of these wrappers is not part of the API,
+// so it is taken from a wrapper that .onLoad() creates.
+static R_altrep_class_t wrap_real_class;
+static bool has_wrap_real_class = false;
+
+// `wrapper` is `x` after setting an attribute of a shared copy.
+[[cpp11::register]]
+void altrep_register_wrapper_(SEXP x, SEXP wrapper) {
+  if (TYPEOF(wrapper) == REALSXP && ALTREP(wrapper) &&
+      R_altrep_data1(wrapper) == x) {
+    wrap_real_class.ptr = ALTREP_CLASS(wrapper);
+    has_wrap_real_class = true;
+  }
+}
+
+// The vector inside the wrappers of x, or x.
+static SEXP unwrap(SEXP x) {
+  while (has_wrap_real_class && ALTREP(x) &&
+         R_altrep_inherits(x, wrap_real_class)) {
+    x = R_altrep_data1(x);
+  }
+  return x;
+}
+
+// The vector inside the wrappers of x, or NULL if x is not a wrapper.
+[[cpp11::register]]
+SEXP altrep_unwrap_(SEXP x) {
+  SEXP out = unwrap(x);
+  return out == x ? R_NilValue : out;
+}
+
 // The column of x with keep_storage, or NULL.
+// The column can be inside wrappers, which have the same elements.
 static const ColumnRef* uint64_storage(SEXP x) {
+  x = unwrap(x);
   if (!ALTREP(x) || !R_altrep_inherits(x, altreal_class)) {
     return NULL;
   }

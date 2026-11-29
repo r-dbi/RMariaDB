@@ -15,13 +15,17 @@
 #'   and `NA` with a warning for values of 2^63 and above.
 #' - Subsetting with `[` keeps the class and the exact values.
 #'
-#' Where elements are modified, the methods use the new doubles instead.
+#' Where elements are modified, the methods use the new doubles instead,
+#' except where a new value rounds to the same double as the fetched value:
+#' then the methods still use the fetched value.
 #' Values that are not integers in the range from 0 to 2^64 - 1 give `NA`
 #' with `as.character()`.
 #' Arithmetic and `c()` return plain doubles.
-#' Arithmetic and comparison with a [bit64::integer64] operand
+#' From R 4.3.0, arithmetic and comparison with a [bit64::integer64] operand
 #' convert the `mariadb_uint64` operand with `as.integer64()`
 #' and return integer64 or logical vectors.
+#' Earlier versions of R warn about incompatible methods
+#' and return wrong results.
 #' [saveRDS()] stores the rounded doubles.
 #'
 #' The other `bigint` values map `BIGINT UNSIGNED` columns
@@ -98,7 +102,18 @@ print.mariadb_uint64 <- function(x, ...) {
   if (inherits(x, "integer64")) {
     return(uint64_integer64(x)[i, ...])
   }
-  out <- NextMethod()
+  inner <- altrep_unwrap_(x)
+  if (is.null(inner)) {
+    out <- NextMethod()
+  } else {
+    # R subsets wrapper objects through their doubles,
+    # subset the wrapped vector to keep the exact values
+    pos <- seq_along(x)
+    names(pos) <- names(x)
+    pos <- pos[i]
+    out <- .subset(inner, unname(pos))
+    names(out) <- names(pos)
+  }
   oldClass(out) <- oldClass(x)
   out
 }
@@ -112,8 +127,11 @@ print.mariadb_uint64 <- function(x, ...) {
 #' @param e1,e2 Operands.
 #' @export
 Ops.mariadb_uint64 <- function(e1, e2) {
-  if (!missing(e2) && (inherits(e1, "integer64") || inherits(e2, "integer64"))) {
+  if (inherits(e1, "integer64") || (!missing(e2) && inherits(e2, "integer64"))) {
     e1 <- uint64_integer64(e1)
+    if (missing(e2)) {
+      return(get(.Generic)(e1))
+    }
     e2 <- uint64_integer64(e2)
     return(get(.Generic)(e1, e2))
   }
@@ -158,7 +176,7 @@ as.integer64.mariadb_uint64 <- function(x, ...) {
 #' @rawNamespace if (getRversion() >= "4.3.0") S3method(chooseOpsMethod, mariadb_uint64)
 #' @exportS3Method NULL
 chooseOpsMethod.mariadb_uint64 <- function(x, y, mx, my, cl, reverse) {
-  TRUE
+  inherits(y, "integer64")
 }
 
 # Converts a mariadb_uint64 operand to integer64.

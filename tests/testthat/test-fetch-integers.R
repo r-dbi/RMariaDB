@@ -181,7 +181,53 @@ test_that("mariadb_uint64 stays exact after operations that request writable dat
   )
 })
 
+test_that("mariadb_uint64 stays exact after setting attributes", {
+  con <- mariadbDefault()
+  withr::defer(dbDisconnect(con))
+
+  # R wraps shared vectors of 64 or more elements when setting attributes
+  n <- 100
+  values <- paste0("1844674407370955", 1615 - seq_len(n))
+  dbExecute(con, "CREATE TEMPORARY TABLE test_fetch_uint64_wrapper (id INT, x BIGINT UNSIGNED)")
+  dbExecute(
+    con,
+    paste0(
+      "INSERT INTO test_fetch_uint64_wrapper VALUES ",
+      paste0("(", seq_len(n), ", ", values, ")", collapse = ", ")
+    )
+  )
+  x <- dbGetQuery(con, "SELECT x FROM test_fetch_uint64_wrapper ORDER BY id")$x
+  expect_identical(as.character(x), values)
+
+  y <- x
+  names(y) <- paste0("n", seq_len(n))
+  expect_identical(as.character(y), setNames(values, names(y)))
+  expect_identical(as.character(y[c("n1", "n2")]), setNames(values[1:2], c("n1", "n2")))
+  expect_identical(as.character(y[-(3:n)]), setNames(values[1:2], c("n1", "n2")))
+  expect_output(print(y), values[1], fixed = TRUE)
+
+  z <- x
+  attr(z, "foo") <- 1
+  expect_identical(as.character(z), values)
+  expect_identical(as.character(z[1:2]), values[1:2])
+
+  w <- structure(x, foo = 1)
+  expect_identical(as.character(w), values)
+  expect_warning(
+    expect_identical(bit64::as.integer64(w), bit64::as.integer64(rep(NA, n))),
+    "100 value(s) of 2^63 or above",
+    fixed = TRUE
+  )
+
+  # Modified elements use the doubles
+  w[1] <- 3
+  expect_identical(as.character(w), c("3", values[-1]))
+  expect_identical(as.character(x), values)
+})
+
 test_that("arithmetic of mariadb_uint64 with integer64 gives integer64", {
+  # R < 4.3.0 warns about incompatible methods and returns wrong results
+  skip_if(getRversion() < "4.3.0")
   con <- mariadbDefault()
   withr::defer(dbDisconnect(con))
 
@@ -195,10 +241,7 @@ test_that("arithmetic of mariadb_uint64 with integer64 gives integer64", {
   one <- bit64::as.integer64(1)
   expected <- bit64::as.integer64(c("9007199254740994", NA, "6"))
 
-  # R >= 4.3 selects the method of the first operand
-  if (getRversion() >= "4.3.0") {
-    expect_identical(x + one, expected)
-  }
+  expect_identical(x + one, expected)
   # bit64's method keeps the class of the longer operand
   expect_s3_class(one + x, "integer64")
   expect_identical(as.character(one + x), as.character(expected))
@@ -206,6 +249,16 @@ test_that("arithmetic of mariadb_uint64 with integer64 gives integer64", {
   expect_identical(bit64::as.integer64(one + x), expected)
   expect_identical(bit64::as.integer64(c(1, 1, 1)) + x, expected)
   expect_identical(x == bit64::as.integer64("9007199254740993"), c(TRUE, NA, FALSE))
+
+  # Unary operators on results of bit64's methods
+  m <- one + x
+  expect_identical(bit64::as.integer64(-m), -expected)
+  expect_identical(bit64::as.integer64(abs(-m)), expected)
+  expect_identical(!m, c(FALSE, NA, FALSE))
+
+  # Other operands use the doubles
+  expect_identical(x + 1L, c(9007199254740993 + 1, NA, 6))
+  expect_identical(-x, c(-9007199254740993, NA, -5))
 })
 
 test_that("subsets of mariadb_uint64 do not keep the fetched data alive", {
