@@ -49,6 +49,7 @@ Config/comment/gha/filter: No MariaDB server exists for ARM64 Windows, and
     after-install after about four and a half minutes. Drop this filter
     once MariaDB publishes an ARM64 Windows server.
 Config/gha/filter: os != "windows-11-arm"
+Config/Needs/check: cynkra/cynkratemplate
 Config/Needs/website: r-dbi/dbitemplate
 Config/roxygen2/version: 8.1.1.9000
 Config/testthat/edition: 3
