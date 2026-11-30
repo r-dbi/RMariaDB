@@ -25,7 +25,7 @@ Depends:
 Imports: 
     bit64,
     blob,
-    DBI (>= 1.2.3),
+    DBI (>= 1.4.0),
     hms (>= 0.5.0),
     lubridate,
     methods,
