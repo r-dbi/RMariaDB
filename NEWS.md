@@ -1,3 +1,7 @@
+# RMariaDB (development version)
+
+Changes since v1.4.0: <https://github.com/r-dbi/RMariaDB/compare/v1.4.0...main>
+
 # RMariaDB 1.4.0 (2026-11-30)
 
 ## Breaking changes
