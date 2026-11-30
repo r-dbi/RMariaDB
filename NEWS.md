@@ -107,7 +107,6 @@
 
 - RMariaDB requires DBI 1.4.0 or later.
 
-
 # RMariaDB 1.3.5 (2026-02-05)
 
 ## Bug fixes
