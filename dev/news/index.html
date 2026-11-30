@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">RMariaDB</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.3.5.9007</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">1.4.0.9000</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -33,263 +33,71 @@
     </div>
 
     <div class="section level2">
-<h2 class="pkg-version" data-toc-text="1.3.5.9007" id="rmariadb-1359007-2026-11-28">RMariaDB 1.3.5.9007 (2026-11-28)<a class="anchor" aria-label="anchor" href="#rmariadb-1359007-2026-11-28"></a></h2>
-<div class="section level3">
-<h3 id="chore-1-3-5-9007">Chore<a class="anchor" aria-label="anchor" href="#chore-1-3-5-9007"></a></h3>
-<ul><li>Tidy DESCRIPTION with usethis::use_tidy_description() (<a href="https://github.com/r-dbi/RMariaDB/issues/575" class="external-link">#575</a>).</li>
-</ul></div>
-<div class="section level3">
-<h3 id="continuous-integration-1-3-5-9007">Continuous integration<a class="anchor" aria-label="anchor" href="#continuous-integration-1-3-5-9007"></a></h3>
-<ul><li>Sync the workflows with cynkra/cynkratemplate (<a href="https://github.com/r-dbi/RMariaDB/issues/574" class="external-link">#574</a>).</li>
-</ul></div>
+<h2 class="pkg-version" data-toc-text="development version" id="rmariadb-development-version">RMariaDB (development version)<a class="anchor" aria-label="anchor" href="#rmariadb-development-version"></a></h2>
+<p>Changes since v1.4.0: <a href="https://github.com/r-dbi/RMariaDB/compare/v1.4.0...main" class="external-link uri">https://github.com/r-dbi/RMariaDB/compare/v1.4.0...main</a></p>
 </div>
     <div class="section level2">
-<h2 class="pkg-version" data-toc-text="1.3.5.9006" id="rmariadb-1359006-2026-11-27">RMariaDB 1.3.5.9006 (2026-11-27)<a class="anchor" aria-label="anchor" href="#rmariadb-1359006-2026-11-27"></a></h2>
+<h2 class="pkg-version" data-toc-text="1.4.0" id="rmariadb-140-2026-11-30">RMariaDB 1.4.0 (2026-11-30)<a class="anchor" aria-label="anchor" href="#rmariadb-140-2026-11-30"></a></h2>
 <div class="section level3">
-<h3 id="continuous-integration-1-3-5-9006">Continuous integration<a class="anchor" aria-label="anchor" href="#continuous-integration-1-3-5-9006"></a></h3>
-<ul><li>Sync the workflows with cynkra/cynkratemplate (<a href="https://github.com/r-dbi/RMariaDB/issues/572" class="external-link">#572</a>).</li>
-</ul></div>
-</div>
-    <div class="section level2">
-<h2 class="pkg-version" data-toc-text="1.3.5.9005" id="rmariadb-1359005-2026-10-11">RMariaDB 1.3.5.9005 (2026-10-11)<a class="anchor" aria-label="anchor" href="#rmariadb-1359005-2026-10-11"></a></h2>
-<div class="section level3">
-<h3 id="chore-1-3-5-9005">Chore<a class="anchor" aria-label="anchor" href="#chore-1-3-5-9005"></a></h3>
-<ul><li>Auto-update from GitHub Actions (<a href="https://github.com/r-dbi/RMariaDB/issues/570" class="external-link">#570</a>).</li>
-</ul></div>
-</div>
-    <div class="section level2">
-<h2 class="pkg-version" data-toc-text="1.3.5.9004" id="rmariadb-1359004-2026-09-27">RMariaDB 1.3.5.9004 (2026-09-27)<a class="anchor" aria-label="anchor" href="#rmariadb-1359004-2026-09-27"></a></h2>
-<div class="section level3">
-<h3 id="bug-fixes-1-3-5-9004">Bug fixes<a class="anchor" aria-label="anchor" href="#bug-fixes-1-3-5-9004"></a></h3>
-<div class="section level4">
-<h4 id="ci-1-3-5-9004">ci<a class="anchor" aria-label="anchor" href="#ci-1-3-5-9004"></a></h4>
-<ul><li>Restore the custom <code>before-install</code> and <code>after-install</code> actions (<a href="https://github.com/r-dbi/RMariaDB/issues/569" class="external-link">#569</a>).</li>
-</ul></div>
-</div>
-<div class="section level3">
-<h3 id="continuous-integration-1-3-5-9004">Continuous integration<a class="anchor" aria-label="anchor" href="#continuous-integration-1-3-5-9004"></a></h3>
-<ul><li>Run coverage checks after pkgdown push.</li>
+<h3 id="breaking-changes-1-4-0">Breaking changes<a class="anchor" aria-label="anchor" href="#breaking-changes-1-4-0"></a></h3>
+<ul><li>
+<p><code>INT UNSIGNED</code> columns are returned as numeric, exact over their full range, instead of as integer, which turned values above 2147483647 into negative values or <code>NA</code> (<a href="https://github.com/r-dbi/RMariaDB/issues/639" class="external-link">#639</a>). Use <code><a href="https://rdrr.io/r/base/integer.html" class="external-link">as.integer()</a></code> on the column where code relies on an integer and all values fit one. <code>BIGINT UNSIGNED</code> and the other integer types are returned as before.</p>
+<div class="sourceCode" id="cb1"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="https://dbi.r-dbi.org/reference/dbExecute.html" class="external-link">dbExecute</a></span><span class="op">(</span><span class="va">con</span>, <span class="st">"CREATE TEMPORARY TABLE t (x INT UNSIGNED)"</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://dbi.r-dbi.org/reference/dbExecute.html" class="external-link">dbExecute</a></span><span class="op">(</span><span class="va">con</span>, <span class="st">"INSERT INTO t VALUES (4294967295)"</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://dbi.r-dbi.org/reference/dbGetQuery.html" class="external-link">dbGetQuery</a></span><span class="op">(</span><span class="va">con</span>, <span class="st">"SELECT x FROM t"</span><span class="op">)</span><span class="op">$</span><span class="va">x</span></span>
+<span><span class="co">#&gt; [1] 4294967295</span></span></code></pre></div>
+</li>
+<li><p><code>DATE</code>, <code>DATETIME</code> and <code>TIMESTAMP</code> values with a zero year, month or day are returned as <code>NA</code> instead of as nonsensical dates (<a href="https://github.com/r-dbi/RMariaDB/issues/598" class="external-link">#598</a>).</p></li>
+<li><p>Writing time values that are infinite or out of range fails with an error that names the affected columns, instead of storing garbage (<a href="https://github.com/r-dbi/RMariaDB/issues/623" class="external-link">#623</a>). Replace such values with <code>NA</code> before writing.</p></li>
+<li>
+<p><code><a href="https://dbi.r-dbi.org/reference/dbAppendTable.html" class="external-link">dbAppendTable()</a></code>, <code><a href="https://dbi.r-dbi.org/reference/dbBind.html" class="external-link">dbBind()</a></code>, <code><a href="https://dbi.r-dbi.org/reference/dbWriteTable.html" class="external-link">dbWriteTable()</a></code> and <code><a href="https://dbi.r-dbi.org/reference/sqlData.html" class="external-link">sqlData()</a></code> fail on <code>Inf</code> and <code>-Inf</code> in numeric columns instead of writing <code>NULL</code>, also with <code>load_data_local_infile = TRUE</code> (<a href="https://github.com/r-dbi/RMariaDB/issues/636" class="external-link">#636</a>). <code>NaN</code> and <code>NA</code> are still written as <code>NULL</code>. To keep the old behavior, replace infinite values with <code>NA</code> before writing:</p>
+<div class="sourceCode" id="cb2"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">df</span><span class="op">$</span><span class="va">x</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/is.finite.html" class="external-link">is.infinite</a></span><span class="op">(</span><span class="va">df</span><span class="op">$</span><span class="va">x</span><span class="op">)</span><span class="op">]</span> <span class="op">&lt;-</span> <span class="cn">NA</span></span>
+<span><span class="fu"><a href="https://dbi.r-dbi.org/reference/dbWriteTable.html" class="external-link">dbWriteTable</a></span><span class="op">(</span><span class="va">con</span>, <span class="st">"tbl"</span>, <span class="va">df</span><span class="op">)</span></span></code></pre></div>
+</li>
 </ul></div>
 <div class="section level3">
-<h3 id="testing-1-3-5-9004">Testing<a class="anchor" aria-label="anchor" href="#testing-1-3-5-9004"></a></h3>
-<ul><li>Drop the astyle formatting test (<a href="https://github.com/r-dbi/RMariaDB/issues/567" class="external-link">#567</a>).</li>
+<h3 id="features-1-4-0">Features<a class="anchor" aria-label="anchor" href="#features-1-4-0"></a></h3>
+<ul><li>
+<p><code><a href="https://dbi.r-dbi.org/reference/dbConnect.html" class="external-link">dbConnect()</a></code> gains an <code>ssl.mode</code> argument that requires or relaxes TLS verification, modeled after the <code>--ssl-mode</code> option of the <code>mysql</code> command-line client (<a href="https://github.com/r-dbi/RMariaDB/issues/650" class="external-link">#650</a>). It takes <code>"disabled"</code>, <code>"preferred"</code>, <code>"required"</code>, <code>"verify_ca"</code> or <code>"verify_identity"</code>. The default <code>NULL</code> keeps the behavior of the client library. <code><a href="https://dbi.r-dbi.org/reference/dbConnect.html" class="external-link">?dbConnect</a></code> lists which client library supports which mode. The error for a certificate that fails verification points to <code>ssl.ca</code> and <code>ssl.mode = "required"</code>, building on an earlier hint by <a href="https://github.com/jeroen" class="external-link">@jeroen</a>.</p>
+<div class="sourceCode" id="cb3"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">con</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://dbi.r-dbi.org/reference/dbConnect.html" class="external-link">dbConnect</a></span><span class="op">(</span></span>
+<span>  <span class="fu">RMariaDB</span><span class="fu">::</span><span class="fu"><a href="../reference/dbConnect-MariaDBDriver-method.html">MariaDB</a></span><span class="op">(</span><span class="op">)</span>,</span>
+<span>  host <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/Sys.getenv.html" class="external-link">Sys.getenv</a></span><span class="op">(</span><span class="st">"DB_HOST"</span><span class="op">)</span>,</span>
+<span>  ssl.mode <span class="op">=</span> <span class="st">"verify_identity"</span>,</span>
+<span>  ssl.ca <span class="op">=</span> <span class="st">"~/certs/server-ca.pem"</span></span>
+<span><span class="op">)</span></span></code></pre></div>
+</li>
+<li>
+<p><code><a href="https://dbi.r-dbi.org/reference/dbGetQueryArrow.html" class="external-link">dbGetQueryArrow()</a></code>, <code><a href="https://dbi.r-dbi.org/reference/dbReadTableArrow.html" class="external-link">dbReadTableArrow()</a></code> and the other Arrow generics, as well as <code><a href="https://dbi.r-dbi.org/reference/dbGetConnectArgs.html" class="external-link">dbGetConnectArgs()</a></code>, are reexported from DBI, so that DBI’s default methods apply to RMariaDB’s connections and results (<a href="https://github.com/r-dbi/RMariaDB/issues/584" class="external-link">#584</a>). RMariaDB now requires DBI &gt;= 1.2.3.</p>
+<div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">con</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://dbi.r-dbi.org/reference/dbConnect.html" class="external-link">dbConnect</a></span><span class="op">(</span><span class="fu">RMariaDB</span><span class="fu">::</span><span class="fu"><a href="../reference/dbConnect-MariaDBDriver-method.html">MariaDB</a></span><span class="op">(</span><span class="op">)</span>, dbname <span class="op">=</span> <span class="st">"test"</span><span class="op">)</span></span>
+<span><span class="va">stream</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://dbi.r-dbi.org/reference/dbGetQueryArrow.html" class="external-link">dbGetQueryArrow</a></span><span class="op">(</span><span class="va">con</span>, <span class="st">"SELECT 1 AS a, 'x' AS b"</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/as.data.frame.html" class="external-link">as.data.frame</a></span><span class="op">(</span><span class="va">stream</span><span class="op">)</span></span></code></pre></div>
+</li>
 </ul></div>
 <div class="section level3">
-<h3 id="uncategorized-1-3-5-9004">Uncategorized<a class="anchor" aria-label="anchor" href="#uncategorized-1-3-5-9004"></a></h3>
-<ul><li><p>Feat(ci): Render <code>README.md</code> and <code>index.md</code> in CI (cynkra/cynkratemplate#118).</p></li>
-<li><p>Refactor(ci): Serve the revdep scripts with the actions instead of copying them (cynkra/cynkratemplate#149).</p></li>
-<li><p>Feat(ci): Report coverage on pull requests from this repository (cynkra/cynkratemplate#146).</p></li>
-<li><p>Ci: Bound every job with <code>timeout-minutes</code> (cynkra/cynkratemplate#144).</p></li>
-<li><p>Fix(revdep2): Let a slice with no packages check nothing instead of failing (cynkra/cynkratemplate#150).</p></li>
-<li><p>Feat: Build a binary package in every check job and share it as an artifact (cynkra/cynkratemplate#141).</p></li>
-<li><p>Fix(ci): Collect the fleet’s workflow fixes after the move to central actions (cynkra/cynkratemplate#139).</p></li>
-</ul></div>
-</div>
-    <div class="section level2">
-<h2 class="pkg-version" data-toc-text="1.3.5.9003" id="rmariadb-1359003-2026-09-15">RMariaDB 1.3.5.9003 (2026-09-15)<a class="anchor" aria-label="anchor" href="#rmariadb-1359003-2026-09-15"></a></h2>
-<div class="section level3">
-<h3 id="documentation-1-3-5-9003">Documentation<a class="anchor" aria-label="anchor" href="#documentation-1-3-5-9003"></a></h3>
-<ul><li><p>Break lines at meaning boundaries (<a href="https://github.com/r-dbi/RMariaDB/issues/559" class="external-link">#559</a>).</p></li>
-<li><p>Drop the branch from the coverage badge (<a href="https://github.com/r-dbi/RMariaDB/issues/558" class="external-link">#558</a>).</p></li>
-<li><p>Use <code><a href="https://pak.r-lib.org/reference/pak.html" class="external-link">pak::pak()</a></code> for the development install (<a href="https://github.com/r-dbi/RMariaDB/issues/556" class="external-link">#556</a>).</p></li>
-</ul></div>
-</div>
-    <div class="section level2">
-<h2 class="pkg-version" data-toc-text="1.3.5.9002" id="rmariadb-1359002-2026-09-13">RMariaDB 1.3.5.9002 (2026-09-13)<a class="anchor" aria-label="anchor" href="#rmariadb-1359002-2026-09-13"></a></h2>
-<div class="section level3">
-<h3 id="chore-1-3-5-9002">Chore<a class="anchor" aria-label="anchor" href="#chore-1-3-5-9002"></a></h3>
-<ul><li>Remove Copilot setup steps.</li>
+<h3 id="bug-fixes-1-4-0">Bug fixes<a class="anchor" aria-label="anchor" href="#bug-fixes-1-4-0"></a></h3>
+<ul><li><p>Bound times are rounded to the nearest microsecond (<a href="https://github.com/r-dbi/RMariaDB/issues/610" class="external-link">#610</a>).</p></li>
+<li><p><code>hms</code> values of 256 hours or more are bound without wrapping around (<a href="https://github.com/r-dbi/RMariaDB/issues/616" class="external-link">#616</a>).</p></li>
+<li><p>Warnings are raised only after the C++ code is done with the result, so that a calling handler can no longer free the result or close the connection in use (<a href="https://github.com/r-dbi/RMariaDB/issues/632" class="external-link">#632</a>).</p></li>
+<li><p>The package compiles with the MySQL client library 26.x, detecting MariaDB Connector/C by its own macros instead of by version number (<a href="https://github.com/r-dbi/RMariaDB/issues/628" class="external-link">#628</a>).</p></li>
+<li><p><code>configure</code> no longer adds a Homebrew OpenSSL path on macOS, which caused a warning on CRAN (<a href="https://github.com/jeroen" class="external-link">@jeroen</a>).</p></li>
+<li><p><code><a href="https://dbi.r-dbi.org/reference/transactions.html" class="external-link">dbBegin()</a></code>, <code><a href="https://dbi.r-dbi.org/reference/transactions.html" class="external-link">dbCommit()</a></code>, <code><a href="https://dbi.r-dbi.org/reference/dbExecute.html" class="external-link">dbExecute()</a></code>, <code><a href="https://dbi.r-dbi.org/reference/dbExistsTable.html" class="external-link">dbExistsTable()</a></code>, <code><a href="https://dbi.r-dbi.org/reference/transactions.html" class="external-link">dbRollback()</a></code> and <code><a href="https://dbi.r-dbi.org/reference/dbSendQuery.html" class="external-link">dbSendQuery()</a></code> on a disconnected connection fail with a clear error (<a href="https://github.com/r-dbi/RMariaDB/issues/640" class="external-link">#640</a>).</p></li>
+<li><p><code><a href="https://dbi.r-dbi.org/reference/dbBind.html" class="external-link">dbBind()</a></code> reads the result types after execution, so that placeholder columns such as <code>SELECT ? AS x</code> keep their values (<a href="https://github.com/r-dbi/RMariaDB/issues/618" class="external-link">#618</a>).</p></li>
+<li><p><code><a href="https://dbi.r-dbi.org/reference/dbBind.html" class="external-link">dbBind()</a></code> accepts parameters whose names are all empty (<a href="https://github.com/r-dbi/RMariaDB/issues/607" class="external-link">#607</a>).</p></li>
+<li><p><code><a href="https://dbi.r-dbi.org/reference/dbBind.html" class="external-link">dbBind()</a></code> leaves the result unbound after a failed rebind, instead of out of sync (<a href="https://github.com/r-dbi/RMariaDB/issues/620" class="external-link">#620</a>).</p></li>
+<li><p><code><a href="https://dbi.r-dbi.org/reference/dbCreateTable.html" class="external-link">dbCreateTable()</a></code> gives character and factor columns without a non-<code>NA</code> value, such as those of zero-row data frames, the type <code>TEXT</code> instead of <code>VARCHAR(1)</code> (<a href="https://github.com/r-dbi/RMariaDB/issues/588" class="external-link">#588</a>).</p></li>
+<li><p><code><a href="https://dbi.r-dbi.org/reference/dbDisconnect.html" class="external-link">dbDisconnect()</a></code> closes the connection before freeing its result, and the methods of a result whose connection is closed fail with a clear error instead of crashing (<a href="https://github.com/r-dbi/RMariaDB/issues/624" class="external-link">#624</a>).</p></li>
+<li><p><code><a href="https://dbi.r-dbi.org/reference/dbFetch.html" class="external-link">dbFetch()</a></code> reports the server’s message when a fetch fails with MariaDB Connector/C (<a href="https://github.com/r-dbi/RMariaDB/issues/612" class="external-link">#612</a>).</p></li>
+<li><p><code><a href="https://dbi.r-dbi.org/reference/dbFetch.html" class="external-link">dbFetch()</a></code> stops with a clear error when R code it calls, such as an interrupt handler, closes its result or connection (<a href="https://github.com/r-dbi/RMariaDB/issues/629" class="external-link">#629</a>).</p></li>
+<li><p><code><a href="https://dbi.r-dbi.org/reference/dbHasCompleted.html" class="external-link">dbHasCompleted()</a></code> and <code><a href="https://dbi.r-dbi.org/reference/dbGetRowCount.html" class="external-link">dbGetRowCount()</a></code> follow <code><a href="https://dbi.r-dbi.org/reference/dbBind.html" class="external-link">dbBind()</a></code> of a query (<a href="https://github.com/r-dbi/RMariaDB/issues/608" class="external-link">#608</a>).</p></li>
 </ul></div>
 <div class="section level3">
-<h3 id="uncategorized-1-3-5-9002">Uncategorized<a class="anchor" aria-label="anchor" href="#uncategorized-1-3-5-9002"></a></h3>
-<ul><li><p>Refactor(ci): Serve the actions from this repository instead of copying them (cynkra/cynkratemplate#121).</p></li>
-<li><p>Refactor(ci): Move every script out of the workflows and into a named action (cynkra/cynkratemplate#120).</p></li>
-<li><p>Refactor(ci): Make an action of what the workflows say more than once.</p></li>
-<li><p>Refactor(ci): Move every script that could change out of the workflows.</p></li>
-<li><p>Refactor(ci): Extract the last three scripts, which only a named action can hold.</p></li>
-<li><p>Fix(ci): Keep the raw name expression out of the running job’s step list (cynkra/cynkratemplate#119).</p></li>
-<li><p>Fix(fledge): Push the bump to the default branch wherever that is allowed (cynkra/cynkratemplate#117).</p></li>
-</ul></div>
-</div>
-    <div class="section level2">
-<h2 class="pkg-version" data-toc-text="1.3.5.9001" id="rmariadb-1359001-2026-09-13">RMariaDB 1.3.5.9001 (2026-09-13)<a class="anchor" aria-label="anchor" href="#rmariadb-1359001-2026-09-13"></a></h2>
-<div class="section level3">
-<h3 id="chore-1-3-5-9001">Chore<a class="anchor" aria-label="anchor" href="#chore-1-3-5-9001"></a></h3>
-<ul><li>Record the v1.3.5 release on the mainline (<a href="https://github.com/r-dbi/RMariaDB/issues/429" class="external-link">#429</a>).</li>
-</ul></div>
-</div>
-    <div class="section level2">
-<h2 class="pkg-version" data-toc-text="1.3.4.9024" id="rmariadb-1349024-2026-09-13">RMariaDB 1.3.4.9024 (2026-09-13)<a class="anchor" aria-label="anchor" href="#rmariadb-1349024-2026-09-13"></a></h2>
-<div class="section level3">
-<h3 id="bug-fixes-1-3-4-9024">Bug fixes<a class="anchor" aria-label="anchor" href="#bug-fixes-1-3-4-9024"></a></h3>
-<div class="section level4">
-<h4 id="ci-1-3-4-9024">ci<a class="anchor" aria-label="anchor" href="#ci-1-3-4-9024"></a></h4>
-<ul><li>Drop the ARM64 Windows entry, which has no MariaDB server (<a href="https://github.com/r-dbi/RMariaDB/issues/555" class="external-link">#555</a>).</li>
-</ul></div>
-</div>
-<div class="section level3">
-<h3 id="features-1-3-4-9024">Features<a class="anchor" aria-label="anchor" href="#features-1-3-4-9024"></a></h3>
-<div class="section level4">
-<h4 id="ci-1-3-4-9024-1">ci<a class="anchor" aria-label="anchor" href="#ci-1-3-4-9024-1"></a></h4>
-<ul><li>Align the <code>revdep2</code>, <code>revdep4</code> and <code>revdepx</code> subsystems with <code>rigraph</code>.</li>
-</ul></div>
-</div>
-<div class="section level3">
-<h3 id="uncategorized-1-3-4-9024">Uncategorized<a class="anchor" aria-label="anchor" href="#uncategorized-1-3-4-9024"></a></h3>
-<ul><li><p>Perf(revdepx): Compile the revdeps’ checks through ccache.</p></li>
-<li><p>Fix(ci): Survive an archived CRAN package, and install it from where it still lives.</p></li>
-<li><p>Ci: Fail the roxygenize step on roxygen2 warnings (<a href="https://github.com/r-dbi/RMariaDB/issues/111" class="external-link">#111</a>).</p></li>
-</ul></div>
-</div>
-    <div class="section level2">
-<h2 class="pkg-version" data-toc-text="1.3.4.9023" id="rmariadb-1349023-2026-09-05">RMariaDB 1.3.4.9023 (2026-09-05)<a class="anchor" aria-label="anchor" href="#rmariadb-1349023-2026-09-05"></a></h2>
-<div class="section level3">
-<h3 id="bug-fixes-1-3-4-9023">Bug fixes<a class="anchor" aria-label="anchor" href="#bug-fixes-1-3-4-9023"></a></h3>
-<div class="section level4">
-<h4 id="ci-1-3-4-9023">ci<a class="anchor" aria-label="anchor" href="#ci-1-3-4-9023"></a></h4>
-<ul><li>Backport kit fixes from <code>rigraph</code>, <code>duckdb-r</code> and <code>dm</code>.</li>
-</ul></div>
-</div>
-</div>
-    <div class="section level2">
-<h2 class="pkg-version" data-toc-text="1.3.4.9022" id="rmariadb-1349022-2026-08-08">RMariaDB 1.3.4.9022 (2026-08-08)<a class="anchor" aria-label="anchor" href="#rmariadb-1349022-2026-08-08"></a></h2>
-<div class="section level3">
-<h3 id="continuous-integration-1-3-4-9022">Continuous integration<a class="anchor" aria-label="anchor" href="#continuous-integration-1-3-4-9022"></a></h3>
-<ul><li><p>Wrap the commit status update into an action.</p></li>
-<li><p>Route ccache through one-word compiler wrappers on Unix.</p></li>
-<li><p>Name every step and restore the log entry <code>setup-pandoc</code> swallows.</p></li>
-</ul></div>
-</div>
-    <div class="section level2">
-<h2 class="pkg-version" data-toc-text="1.3.4.9021" id="rmariadb-1349021-2026-08-06">RMariaDB 1.3.4.9021 (2026-08-06)<a class="anchor" aria-label="anchor" href="#rmariadb-1349021-2026-08-06"></a></h2>
-<div class="section level3">
-<h3 id="continuous-integration-1-3-4-9021">Continuous integration<a class="anchor" aria-label="anchor" href="#continuous-integration-1-3-4-9021"></a></h3>
-<ul><li>Add sharded <code>revdep2</code> workflow.</li>
-</ul></div>
-<div class="section level3">
-<h3 id="uncategorized-1-3-4-9021">Uncategorized<a class="anchor" aria-label="anchor" href="#uncategorized-1-3-4-9021"></a></h3>
-<ul><li><p>Ci: Harden <code>workflow_run</code> workflows against untrusted pull requests (<a href="https://github.com/r-dbi/RMariaDB/issues/106" class="external-link">#106</a>).</p></li>
-<li><p>Ci: Pin third-party actions to commits and let Renovate keep them pinned (<a href="https://github.com/r-dbi/RMariaDB/issues/105" class="external-link">#105</a>).</p></li>
-</ul></div>
-</div>
-    <div class="section level2">
-<h2 class="pkg-version" data-toc-text="1.3.4.9020" id="rmariadb-1349020-2026-08-05">RMariaDB 1.3.4.9020 (2026-08-05)<a class="anchor" aria-label="anchor" href="#rmariadb-1349020-2026-08-05"></a></h2>
-<div class="section level3">
-<h3 id="chore-1-3-4-9020">Chore<a class="anchor" aria-label="anchor" href="#chore-1-3-4-9020"></a></h3>
-<ul><li>Auto-update from GitHub Actions (<a href="https://github.com/r-dbi/RMariaDB/issues/550" class="external-link">#550</a>).</li>
-</ul></div>
-<div class="section level3">
-<h3 id="continuous-integration-1-3-4-9020">Continuous integration<a class="anchor" aria-label="anchor" href="#continuous-integration-1-3-4-9020"></a></h3>
-<ul><li>Remove unused pr-commands workflow.</li>
-</ul></div>
-<div class="section level3">
-<h3 id="uncategorized-1-3-4-9020">Uncategorized<a class="anchor" aria-label="anchor" href="#uncategorized-1-3-4-9020"></a></h3>
-<ul><li><p>Ci: Give every workflow and job an explicit <code>permissions</code> block (<a href="https://github.com/r-dbi/RMariaDB/issues/103" class="external-link">#103</a>).</p></li>
-<li><p>Ci: Pass workflow context through the environment, not into script text (<a href="https://github.com/r-dbi/RMariaDB/issues/102" class="external-link">#102</a>).</p></li>
-<li><p>Ci: Add a Windows arm64 (<code>windows-11-arm</code>) check on R-release (<a href="https://github.com/r-dbi/RMariaDB/issues/99" class="external-link">#99</a>).</p></li>
-</ul></div>
-</div>
-    <div class="section level2">
-<h2 class="pkg-version" data-toc-text="1.3.4.9019" id="rmariadb-1349019-2026-07-28">RMariaDB 1.3.4.9019 (2026-07-28)<a class="anchor" aria-label="anchor" href="#rmariadb-1349019-2026-07-28"></a></h2>
-<div class="section level3">
-<h3 id="bug-fixes-1-3-4-9019">Bug fixes<a class="anchor" aria-label="anchor" href="#bug-fixes-1-3-4-9019"></a></h3>
-<div class="section level4">
-<h4 id="ci-1-3-4-9019">ci<a class="anchor" aria-label="anchor" href="#ci-1-3-4-9019"></a></h4>
-<ul><li>Emit empty package matrix when there are no (rev)deps.</li>
-</ul></div>
-</div>
-<div class="section level3">
-<h3 id="continuous-integration-1-3-4-9019">Continuous integration<a class="anchor" aria-label="anchor" href="#continuous-integration-1-3-4-9019"></a></h3>
-<ul><li><p>Adapt database setup to what ankane’s actions offer on Ubuntu 26.04 (<a href="https://github.com/r-dbi/RMariaDB/issues/548" class="external-link">#548</a>).</p></li>
-<li><p>Lock down <code>format-suggest</code> egress (audit → block).</p></li>
-<li><p>Run on Ubuntu 26.04.</p></li>
-<li><p>Align workflows with template.</p></li>
-</ul></div>
-<div class="section level3">
-<h3 id="uncategorized-1-3-4-9019">Uncategorized<a class="anchor" aria-label="anchor" href="#uncategorized-1-3-4-9019"></a></h3>
-<ul><li><p>Ci: Run all smoke-test checks even when one fails (<a href="https://github.com/r-dbi/RMariaDB/issues/97" class="external-link">#97</a>).</p></li>
-<li><p>Ci: Apply matrix <code>env</code> vars in the workflow, not in custom actions (<a href="https://github.com/r-dbi/RMariaDB/issues/95" class="external-link">#95</a>).</p></li>
-<li><p>Ci: Link the responsible workflow run in snapshot update PRs (<a href="https://github.com/r-dbi/RMariaDB/issues/96" class="external-link">#96</a>).</p></li>
-<li><p>Ci: Harden <code>format-suggest</code> against <code>pull_request_target</code> pwn requests (<a href="https://github.com/r-dbi/RMariaDB/issues/93" class="external-link">#93</a>).</p></li>
-</ul></div>
-</div>
-    <div class="section level2">
-<h2 class="pkg-version" data-toc-text="1.3.4.9018" id="rmariadb-1349018-2026-07-02">RMariaDB 1.3.4.9018 (2026-07-02)<a class="anchor" aria-label="anchor" href="#rmariadb-1349018-2026-07-02"></a></h2>
-<div class="section level3">
-<h3 id="chore-1-3-4-9018">Chore<a class="anchor" aria-label="anchor" href="#chore-1-3-4-9018"></a></h3>
-<ul><li>Auto-update from GitHub Actions (<a href="https://github.com/r-dbi/RMariaDB/issues/538" class="external-link">#538</a>).</li>
-</ul></div>
-</div>
-    <div class="section level2">
-<h2 class="pkg-version" data-toc-text="1.3.4.9017" id="rmariadb-1349017-2026-05-24">RMariaDB 1.3.4.9017 (2026-05-24)<a class="anchor" aria-label="anchor" href="#rmariadb-1349017-2026-05-24"></a></h2>
-<div class="section level3">
-<h3 id="continuous-integration-1-3-4-9017">Continuous integration<a class="anchor" aria-label="anchor" href="#continuous-integration-1-3-4-9017"></a></h3>
-<ul><li><p>Update ccache-action reference.</p></li>
-<li><p>Bump action version.</p></li>
-</ul></div>
-</div>
-    <div class="section level2">
-<h2 class="pkg-version" data-toc-text="1.3.4.9016" id="rmariadb-1349016-2026-05-16">RMariaDB 1.3.4.9016 (2026-05-16)<a class="anchor" aria-label="anchor" href="#rmariadb-1349016-2026-05-16"></a></h2>
-<ul><li>Ci: Unify fledge.yaml across cynkratemplate and fledge (<a href="https://github.com/r-dbi/RMariaDB/issues/86" class="external-link">#86</a>).</li>
-</ul></div>
-    <div class="section level2">
-<h2 class="pkg-version" data-toc-text="1.3.4.9015" id="rmariadb-1349015-2026-05-13">RMariaDB 1.3.4.9015 (2026-05-13)<a class="anchor" aria-label="anchor" href="#rmariadb-1349015-2026-05-13"></a></h2>
-<div class="section level3">
-<h3 id="chore-1-3-4-9015">Chore<a class="anchor" aria-label="anchor" href="#chore-1-3-4-9015"></a></h3>
-<ul><li>Add ccache to <code>.gitignore</code> and <code>.Rbuildignore</code>.</li>
-</ul></div>
-<div class="section level3">
-<h3 id="continuous-integration-1-3-4-9015">Continuous integration<a class="anchor" aria-label="anchor" href="#continuous-integration-1-3-4-9015"></a></h3>
-<ul><li><p>Create snapshot update PR against correct branch.</p></li>
-<li><p>Add reference to <code>/apply-patch</code> workflow in commit message.</p></li>
-<li><p>Clarify rationale for not deploying on schedule.</p></li>
-<li><p>Only run fledge on pushes to main.</p></li>
-<li><p>Tweak fledge workflow and ccache action.</p></li>
-</ul></div>
-</div>
-    <div class="section level2">
-<h2 class="pkg-version" data-toc-text="1.3.4.9014" id="rmariadb-1349014-2026-05-06">RMariaDB 1.3.4.9014 (2026-05-06)<a class="anchor" aria-label="anchor" href="#rmariadb-1349014-2026-05-06"></a></h2>
-<div class="section level3">
-<h3 id="continuous-integration-1-3-4-9014">Continuous integration<a class="anchor" aria-label="anchor" href="#continuous-integration-1-3-4-9014"></a></h3>
-<ul><li><p>Cosmetics.</p></li>
-<li><p>Bump action versions.</p></li>
-<li><p>Align fledge workflow.</p></li>
-<li><p>Harmonize.</p></li>
-</ul></div>
-</div>
-    <div class="section level2">
-<h2 class="pkg-version" data-toc-text="1.3.4.9013" id="rmariadb-1349013-2026-05-04">RMariaDB 1.3.4.9013 (2026-05-04)<a class="anchor" aria-label="anchor" href="#rmariadb-1349013-2026-05-04"></a></h2>
-<div class="section level3">
-<h3 id="chore-1-3-4-9013">Chore<a class="anchor" aria-label="anchor" href="#chore-1-3-4-9013"></a></h3>
-<ul><li>Auto-update from GitHub Actions (<a href="https://github.com/r-dbi/RMariaDB/issues/524" class="external-link">#524</a>).</li>
-</ul></div>
-</div>
-    <div class="section level2">
-<h2 class="pkg-version" data-toc-text="1.3.4.9012" id="rmariadb-1349012-2026-04-25">RMariaDB 1.3.4.9012 (2026-04-25)<a class="anchor" aria-label="anchor" href="#rmariadb-1349012-2026-04-25"></a></h2>
-<div class="section level3">
-<h3 id="chore-1-3-4-9012">Chore<a class="anchor" aria-label="anchor" href="#chore-1-3-4-9012"></a></h3>
-<ul><li>Auto-update from GitHub Actions (<a href="https://github.com/r-dbi/RMariaDB/issues/522" class="external-link">#522</a>).</li>
-</ul></div>
-</div>
-    <div class="section level2">
-<h2 class="pkg-version" data-toc-text="1.3.4.9011" id="rmariadb-1349011-2026-04-24">RMariaDB 1.3.4.9011 (2026-04-24)<a class="anchor" aria-label="anchor" href="#rmariadb-1349011-2026-04-24"></a></h2>
-<div class="section level3">
-<h3 id="chore-1-3-4-9011">Chore<a class="anchor" aria-label="anchor" href="#chore-1-3-4-9011"></a></h3>
-<ul><li>Auto-update from GitHub Actions (<a href="https://github.com/r-dbi/RMariaDB/issues/434" class="external-link">#434</a>).</li>
-</ul></div>
-</div>
-    <div class="section level2">
-<h2 class="pkg-version" data-toc-text="1.3.4.9010" id="rmariadb-1349010-2026-03-12">RMariaDB 1.3.4.9010 (2026-03-12)<a class="anchor" aria-label="anchor" href="#rmariadb-1349010-2026-03-12"></a></h2>
-<div class="section level3">
-<h3 id="chore-1-3-4-9010">Chore<a class="anchor" aria-label="anchor" href="#chore-1-3-4-9010"></a></h3>
-<ul><li>Auto-update from GitHub Actions (<a href="https://github.com/r-dbi/RMariaDB/issues/432" class="external-link">#432</a>).</li>
-</ul></div>
-</div>
-    <div class="section level2">
-<h2 class="pkg-version" data-toc-text="1.3.4.9009" id="rmariadb-1349009-2026-03-08">RMariaDB 1.3.4.9009 (2026-03-08)<a class="anchor" aria-label="anchor" href="#rmariadb-1349009-2026-03-08"></a></h2>
-<div class="section level3">
-<h3 id="chore-1-3-4-9009">Chore<a class="anchor" aria-label="anchor" href="#chore-1-3-4-9009"></a></h3>
-<ul><li>Auto-update from GitHub Actions (<a href="https://github.com/r-dbi/RMariaDB/issues/430" class="external-link">#430</a>).</li>
+<h3 id="documentation-1-4-0">Documentation<a class="anchor" aria-label="anchor" href="#documentation-1-4-0"></a></h3>
+<ul><li><p>The README installs the development version with <code><a href="https://pak.r-lib.org/reference/pak.html" class="external-link">pak::pak()</a></code> (<a href="https://github.com/r-dbi/RMariaDB/issues/556" class="external-link">#556</a>), and replaces dead links to the client libraries (<a href="https://github.com/r-dbi/RMariaDB/issues/561" class="external-link">#561</a>).</p></li>
+<li><p><code><a href="../reference/Client-flags.html">?"Client-flags"</a></code> explains <code>CLIENT_IGNORE_SPACE</code> for function names followed by a space (<a href="https://github.com/r-dbi/RMariaDB/issues/649" class="external-link">#649</a>).</p></li>
 </ul></div>
 </div>
     <div class="section level2">

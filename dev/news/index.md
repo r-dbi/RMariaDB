@@ -1,318 +1,175 @@
 # Changelog
 
-## RMariaDB 1.3.5.9007 (2026-11-28)
+## RMariaDB (development version)
 
-### Chore
+Changes since v1.4.0:
+<https://github.com/r-dbi/RMariaDB/compare/v1.4.0...main>
 
-- Tidy DESCRIPTION with usethis::use_tidy_description()
-  ([\#575](https://github.com/r-dbi/RMariaDB/issues/575)).
+## RMariaDB 1.4.0 (2026-11-30)
 
-### Continuous integration
+### Breaking changes
 
-- Sync the workflows with cynkra/cynkratemplate
-  ([\#574](https://github.com/r-dbi/RMariaDB/issues/574)).
+- `INT UNSIGNED` columns are returned as numeric, exact over their full
+  range, instead of as integer, which turned values above 2147483647
+  into negative values or `NA`
+  ([\#639](https://github.com/r-dbi/RMariaDB/issues/639)). Use
+  [`as.integer()`](https://rdrr.io/r/base/integer.html) on the column
+  where code relies on an integer and all values fit one.
+  `BIGINT UNSIGNED` and the other integer types are returned as before.
 
-## RMariaDB 1.3.5.9006 (2026-11-27)
+  ``` r
 
-### Continuous integration
+  dbExecute(con, "CREATE TEMPORARY TABLE t (x INT UNSIGNED)")
+  dbExecute(con, "INSERT INTO t VALUES (4294967295)")
+  dbGetQuery(con, "SELECT x FROM t")$x
+  #> [1] 4294967295
+  ```
 
-- Sync the workflows with cynkra/cynkratemplate
-  ([\#572](https://github.com/r-dbi/RMariaDB/issues/572)).
+- `DATE`, `DATETIME` and `TIMESTAMP` values with a zero year, month or
+  day are returned as `NA` instead of as nonsensical dates
+  ([\#598](https://github.com/r-dbi/RMariaDB/issues/598)).
 
-## RMariaDB 1.3.5.9005 (2026-10-11)
+- Writing time values that are infinite or out of range fails with an
+  error that names the affected columns, instead of storing garbage
+  ([\#623](https://github.com/r-dbi/RMariaDB/issues/623)). Replace such
+  values with `NA` before writing.
 
-### Chore
+- [`dbAppendTable()`](https://dbi.r-dbi.org/reference/dbAppendTable.html),
+  [`dbBind()`](https://dbi.r-dbi.org/reference/dbBind.html),
+  [`dbWriteTable()`](https://dbi.r-dbi.org/reference/dbWriteTable.html)
+  and [`sqlData()`](https://dbi.r-dbi.org/reference/sqlData.html) fail
+  on `Inf` and `-Inf` in numeric columns instead of writing `NULL`, also
+  with `load_data_local_infile = TRUE`
+  ([\#636](https://github.com/r-dbi/RMariaDB/issues/636)). `NaN` and
+  `NA` are still written as `NULL`. To keep the old behavior, replace
+  infinite values with `NA` before writing:
 
-- Auto-update from GitHub Actions
-  ([\#570](https://github.com/r-dbi/RMariaDB/issues/570)).
+  ``` r
 
-## RMariaDB 1.3.5.9004 (2026-09-27)
-
-### Bug fixes
-
-#### ci
-
-- Restore the custom `before-install` and `after-install` actions
-  ([\#569](https://github.com/r-dbi/RMariaDB/issues/569)).
-
-### Continuous integration
-
-- Run coverage checks after pkgdown push.
-
-### Testing
-
-- Drop the astyle formatting test
-  ([\#567](https://github.com/r-dbi/RMariaDB/issues/567)).
-
-### Uncategorized
-
-- Feat(ci): Render `README.md` and `index.md` in CI
-  (cynkra/cynkratemplate#118).
-
-- Refactor(ci): Serve the revdep scripts with the actions instead of
-  copying them (cynkra/cynkratemplate#149).
-
-- Feat(ci): Report coverage on pull requests from this repository
-  (cynkra/cynkratemplate#146).
-
-- Ci: Bound every job with `timeout-minutes`
-  (cynkra/cynkratemplate#144).
-
-- Fix(revdep2): Let a slice with no packages check nothing instead of
-  failing (cynkra/cynkratemplate#150).
-
-- Feat: Build a binary package in every check job and share it as an
-  artifact (cynkra/cynkratemplate#141).
-
-- Fix(ci): Collect the fleet’s workflow fixes after the move to central
-  actions (cynkra/cynkratemplate#139).
-
-## RMariaDB 1.3.5.9003 (2026-09-15)
-
-### Documentation
-
-- Break lines at meaning boundaries
-  ([\#559](https://github.com/r-dbi/RMariaDB/issues/559)).
-
-- Drop the branch from the coverage badge
-  ([\#558](https://github.com/r-dbi/RMariaDB/issues/558)).
-
-- Use [`pak::pak()`](https://pak.r-lib.org/reference/pak.html) for the
-  development install
-  ([\#556](https://github.com/r-dbi/RMariaDB/issues/556)).
-
-## RMariaDB 1.3.5.9002 (2026-09-13)
-
-### Chore
-
-- Remove Copilot setup steps.
-
-### Uncategorized
-
-- Refactor(ci): Serve the actions from this repository instead of
-  copying them (cynkra/cynkratemplate#121).
-
-- Refactor(ci): Move every script out of the workflows and into a named
-  action (cynkra/cynkratemplate#120).
-
-- Refactor(ci): Make an action of what the workflows say more than once.
-
-- Refactor(ci): Move every script that could change out of the
-  workflows.
-
-- Refactor(ci): Extract the last three scripts, which only a named
-  action can hold.
-
-- Fix(ci): Keep the raw name expression out of the running job’s step
-  list (cynkra/cynkratemplate#119).
-
-- Fix(fledge): Push the bump to the default branch wherever that is
-  allowed (cynkra/cynkratemplate#117).
-
-## RMariaDB 1.3.5.9001 (2026-09-13)
-
-### Chore
-
-- Record the v1.3.5 release on the mainline
-  ([\#429](https://github.com/r-dbi/RMariaDB/issues/429)).
-
-## RMariaDB 1.3.4.9024 (2026-09-13)
-
-### Bug fixes
-
-#### ci
-
-- Drop the ARM64 Windows entry, which has no MariaDB server
-  ([\#555](https://github.com/r-dbi/RMariaDB/issues/555)).
+  df$x[is.infinite(df$x)] <- NA
+  dbWriteTable(con, "tbl", df)
+  ```
 
 ### Features
 
-#### ci
+- [`dbConnect()`](https://dbi.r-dbi.org/reference/dbConnect.html) gains
+  an `ssl.mode` argument that requires or relaxes TLS verification,
+  modeled after the `--ssl-mode` option of the `mysql` command-line
+  client ([\#650](https://github.com/r-dbi/RMariaDB/issues/650)). It
+  takes `"disabled"`, `"preferred"`, `"required"`, `"verify_ca"` or
+  `"verify_identity"`. The default `NULL` keeps the behavior of the
+  client library.
+  [`?dbConnect`](https://dbi.r-dbi.org/reference/dbConnect.html) lists
+  which client library supports which mode. The error for a certificate
+  that fails verification points to `ssl.ca` and
+  `ssl.mode = "required"`, building on an earlier hint by
+  [@jeroen](https://github.com/jeroen).
 
-- Align the `revdep2`, `revdep4` and `revdepx` subsystems with
-  `rigraph`.
+  ``` r
 
-### Uncategorized
+  con <- dbConnect(
+    RMariaDB::MariaDB(),
+    host = Sys.getenv("DB_HOST"),
+    ssl.mode = "verify_identity",
+    ssl.ca = "~/certs/server-ca.pem"
+  )
+  ```
 
-- Perf(revdepx): Compile the revdeps’ checks through ccache.
+- [`dbGetQueryArrow()`](https://dbi.r-dbi.org/reference/dbGetQueryArrow.html),
+  [`dbReadTableArrow()`](https://dbi.r-dbi.org/reference/dbReadTableArrow.html)
+  and the other Arrow generics, as well as
+  [`dbGetConnectArgs()`](https://dbi.r-dbi.org/reference/dbGetConnectArgs.html),
+  are reexported from DBI, so that DBI’s default methods apply to
+  RMariaDB’s connections and results
+  ([\#584](https://github.com/r-dbi/RMariaDB/issues/584)). RMariaDB now
+  requires DBI \>= 1.2.3.
 
-- Fix(ci): Survive an archived CRAN package, and install it from where
-  it still lives.
+  ``` r
 
-- Ci: Fail the roxygenize step on roxygen2 warnings
-  ([\#111](https://github.com/r-dbi/RMariaDB/issues/111)).
-
-## RMariaDB 1.3.4.9023 (2026-09-05)
-
-### Bug fixes
-
-#### ci
-
-- Backport kit fixes from `rigraph`, `duckdb-r` and `dm`.
-
-## RMariaDB 1.3.4.9022 (2026-08-08)
-
-### Continuous integration
-
-- Wrap the commit status update into an action.
-
-- Route ccache through one-word compiler wrappers on Unix.
-
-- Name every step and restore the log entry `setup-pandoc` swallows.
-
-## RMariaDB 1.3.4.9021 (2026-08-06)
-
-### Continuous integration
-
-- Add sharded `revdep2` workflow.
-
-### Uncategorized
-
-- Ci: Harden `workflow_run` workflows against untrusted pull requests
-  ([\#106](https://github.com/r-dbi/RMariaDB/issues/106)).
-
-- Ci: Pin third-party actions to commits and let Renovate keep them
-  pinned ([\#105](https://github.com/r-dbi/RMariaDB/issues/105)).
-
-## RMariaDB 1.3.4.9020 (2026-08-05)
-
-### Chore
-
-- Auto-update from GitHub Actions
-  ([\#550](https://github.com/r-dbi/RMariaDB/issues/550)).
-
-### Continuous integration
-
-- Remove unused pr-commands workflow.
-
-### Uncategorized
-
-- Ci: Give every workflow and job an explicit `permissions` block
-  ([\#103](https://github.com/r-dbi/RMariaDB/issues/103)).
-
-- Ci: Pass workflow context through the environment, not into script
-  text ([\#102](https://github.com/r-dbi/RMariaDB/issues/102)).
-
-- Ci: Add a Windows arm64 (`windows-11-arm`) check on R-release
-  ([\#99](https://github.com/r-dbi/RMariaDB/issues/99)).
-
-## RMariaDB 1.3.4.9019 (2026-07-28)
+  con <- dbConnect(RMariaDB::MariaDB(), dbname = "test")
+  stream <- dbGetQueryArrow(con, "SELECT 1 AS a, 'x' AS b")
+  as.data.frame(stream)
+  ```
 
 ### Bug fixes
 
-#### ci
+- Bound times are rounded to the nearest microsecond
+  ([\#610](https://github.com/r-dbi/RMariaDB/issues/610)).
 
-- Emit empty package matrix when there are no (rev)deps.
+- `hms` values of 256 hours or more are bound without wrapping around
+  ([\#616](https://github.com/r-dbi/RMariaDB/issues/616)).
 
-### Continuous integration
+- Warnings are raised only after the C++ code is done with the result,
+  so that a calling handler can no longer free the result or close the
+  connection in use
+  ([\#632](https://github.com/r-dbi/RMariaDB/issues/632)).
 
-- Adapt database setup to what ankane’s actions offer on Ubuntu 26.04
-  ([\#548](https://github.com/r-dbi/RMariaDB/issues/548)).
+- The package compiles with the MySQL client library 26.x, detecting
+  MariaDB Connector/C by its own macros instead of by version number
+  ([\#628](https://github.com/r-dbi/RMariaDB/issues/628)).
 
-- Lock down `format-suggest` egress (audit → block).
+- `configure` no longer adds a Homebrew OpenSSL path on macOS, which
+  caused a warning on CRAN ([@jeroen](https://github.com/jeroen)).
 
-- Run on Ubuntu 26.04.
+- [`dbBegin()`](https://dbi.r-dbi.org/reference/transactions.html),
+  [`dbCommit()`](https://dbi.r-dbi.org/reference/transactions.html),
+  [`dbExecute()`](https://dbi.r-dbi.org/reference/dbExecute.html),
+  [`dbExistsTable()`](https://dbi.r-dbi.org/reference/dbExistsTable.html),
+  [`dbRollback()`](https://dbi.r-dbi.org/reference/transactions.html)
+  and
+  [`dbSendQuery()`](https://dbi.r-dbi.org/reference/dbSendQuery.html) on
+  a disconnected connection fail with a clear error
+  ([\#640](https://github.com/r-dbi/RMariaDB/issues/640)).
 
-- Align workflows with template.
+- [`dbBind()`](https://dbi.r-dbi.org/reference/dbBind.html) reads the
+  result types after execution, so that placeholder columns such as
+  `SELECT ? AS x` keep their values
+  ([\#618](https://github.com/r-dbi/RMariaDB/issues/618)).
 
-### Uncategorized
+- [`dbBind()`](https://dbi.r-dbi.org/reference/dbBind.html) accepts
+  parameters whose names are all empty
+  ([\#607](https://github.com/r-dbi/RMariaDB/issues/607)).
 
-- Ci: Run all smoke-test checks even when one fails
-  ([\#97](https://github.com/r-dbi/RMariaDB/issues/97)).
+- [`dbBind()`](https://dbi.r-dbi.org/reference/dbBind.html) leaves the
+  result unbound after a failed rebind, instead of out of sync
+  ([\#620](https://github.com/r-dbi/RMariaDB/issues/620)).
 
-- Ci: Apply matrix `env` vars in the workflow, not in custom actions
-  ([\#95](https://github.com/r-dbi/RMariaDB/issues/95)).
+- [`dbCreateTable()`](https://dbi.r-dbi.org/reference/dbCreateTable.html)
+  gives character and factor columns without a non-`NA` value, such as
+  those of zero-row data frames, the type `TEXT` instead of `VARCHAR(1)`
+  ([\#588](https://github.com/r-dbi/RMariaDB/issues/588)).
 
-- Ci: Link the responsible workflow run in snapshot update PRs
-  ([\#96](https://github.com/r-dbi/RMariaDB/issues/96)).
+- [`dbDisconnect()`](https://dbi.r-dbi.org/reference/dbDisconnect.html)
+  closes the connection before freeing its result, and the methods of a
+  result whose connection is closed fail with a clear error instead of
+  crashing ([\#624](https://github.com/r-dbi/RMariaDB/issues/624)).
 
-- Ci: Harden `format-suggest` against `pull_request_target` pwn requests
-  ([\#93](https://github.com/r-dbi/RMariaDB/issues/93)).
+- [`dbFetch()`](https://dbi.r-dbi.org/reference/dbFetch.html) reports
+  the server’s message when a fetch fails with MariaDB Connector/C
+  ([\#612](https://github.com/r-dbi/RMariaDB/issues/612)).
 
-## RMariaDB 1.3.4.9018 (2026-07-02)
+- [`dbFetch()`](https://dbi.r-dbi.org/reference/dbFetch.html) stops with
+  a clear error when R code it calls, such as an interrupt handler,
+  closes its result or connection
+  ([\#629](https://github.com/r-dbi/RMariaDB/issues/629)).
 
-### Chore
+- [`dbHasCompleted()`](https://dbi.r-dbi.org/reference/dbHasCompleted.html)
+  and
+  [`dbGetRowCount()`](https://dbi.r-dbi.org/reference/dbGetRowCount.html)
+  follow [`dbBind()`](https://dbi.r-dbi.org/reference/dbBind.html) of a
+  query ([\#608](https://github.com/r-dbi/RMariaDB/issues/608)).
 
-- Auto-update from GitHub Actions
-  ([\#538](https://github.com/r-dbi/RMariaDB/issues/538)).
+### Documentation
 
-## RMariaDB 1.3.4.9017 (2026-05-24)
+- The README installs the development version with
+  [`pak::pak()`](https://pak.r-lib.org/reference/pak.html)
+  ([\#556](https://github.com/r-dbi/RMariaDB/issues/556)), and replaces
+  dead links to the client libraries
+  ([\#561](https://github.com/r-dbi/RMariaDB/issues/561)).
 
-### Continuous integration
-
-- Update ccache-action reference.
-
-- Bump action version.
-
-## RMariaDB 1.3.4.9016 (2026-05-16)
-
-- Ci: Unify fledge.yaml across cynkratemplate and fledge
-  ([\#86](https://github.com/r-dbi/RMariaDB/issues/86)).
-
-## RMariaDB 1.3.4.9015 (2026-05-13)
-
-### Chore
-
-- Add ccache to `.gitignore` and `.Rbuildignore`.
-
-### Continuous integration
-
-- Create snapshot update PR against correct branch.
-
-- Add reference to `/apply-patch` workflow in commit message.
-
-- Clarify rationale for not deploying on schedule.
-
-- Only run fledge on pushes to main.
-
-- Tweak fledge workflow and ccache action.
-
-## RMariaDB 1.3.4.9014 (2026-05-06)
-
-### Continuous integration
-
-- Cosmetics.
-
-- Bump action versions.
-
-- Align fledge workflow.
-
-- Harmonize.
-
-## RMariaDB 1.3.4.9013 (2026-05-04)
-
-### Chore
-
-- Auto-update from GitHub Actions
-  ([\#524](https://github.com/r-dbi/RMariaDB/issues/524)).
-
-## RMariaDB 1.3.4.9012 (2026-04-25)
-
-### Chore
-
-- Auto-update from GitHub Actions
-  ([\#522](https://github.com/r-dbi/RMariaDB/issues/522)).
-
-## RMariaDB 1.3.4.9011 (2026-04-24)
-
-### Chore
-
-- Auto-update from GitHub Actions
-  ([\#434](https://github.com/r-dbi/RMariaDB/issues/434)).
-
-## RMariaDB 1.3.4.9010 (2026-03-12)
-
-### Chore
-
-- Auto-update from GitHub Actions
-  ([\#432](https://github.com/r-dbi/RMariaDB/issues/432)).
-
-## RMariaDB 1.3.4.9009 (2026-03-08)
-
-### Chore
-
-- Auto-update from GitHub Actions
-  ([\#430](https://github.com/r-dbi/RMariaDB/issues/430)).
+- [`?"Client-flags"`](https://rmariadb.r-dbi.org/dev/reference/Client-flags.md)
+  explains `CLIENT_IGNORE_SPACE` for function names followed by a space
+  ([\#649](https://github.com/r-dbi/RMariaDB/issues/649)).
 
 ## RMariaDB 1.3.5 (2026-02-05)
 
