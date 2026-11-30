@@ -67,6 +67,13 @@ runs:
         fi
       shell: bash
 
+    # Tests that need the server skip when it is unreachable,
+    # except where this variable says that CI started one: there they fail.
+    - name: Require the test server in the tests
+      run: |
+        echo "RMARIADB_TEST_SERVER=true" >> "$GITHUB_ENV"
+      shell: bash
+
     # MariaDB's root@localhost authenticates via unix_socket,
     # which libmysqlclient (Homebrew mysql-client) does not support.
     # Create a password user and point the `[rs-dbi]` group of ~/.my.cnf at it.
