@@ -146,6 +146,7 @@ jobs:
       # On macOS, setup-mariadb puts MariaDB's `mysql_config` on the PATH, so the package links MariaDB's client,
       # which handles the `unix_socket` authentication; the password user of `custom/after-install`
       # serves only its Homebrew `mysql-client` configuration, which R-hub does not run.
+      # Seen on `macos-arm64` (run 46317677961: `-lmariadb` from Homebrew's `mariadb@11.8`), not yet on Intel `macos`.
       # R-hub has no ARM64 Windows platform, the one runner ankane/setup-mariadb does not serve.
       # A stopgap for the checks of RMariaDB (#661), to be aligned with cynkratemplate later.
       - uses: actions/checkout@v7
