@@ -90,7 +90,6 @@ pak::pak("r-dbi/DBI")
 pak::pak("r-dbi/RMariaDB")
 ```
 
-Discussions associated with DBI and related database packages take place on [R-SIG-DB](https://stat.ethz.ch/mailman/listinfo/r-sig-db).
 The website [Databases using R](https://solutions.posit.co/connections/db/) describes the tools and best practices in this ecosystem.
 
 Installation from source on Linux or OS X currently requires [`MariaDB Connector/C`](https://mariadb.org/download/?t=connector&p=connector-c),
