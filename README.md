@@ -27,7 +27,7 @@ RMariaDB aims to:
 - speak to both MariaDB and MySQL servers, which differ in SQL dialect and in other details
 - map MariaDB types to R types that do not lose information:
   64-bit integers via `bit64`, binary columns via `blob`, and date-time columns with an explicit connection time zone
-- support parameterised queries through `dbBind()` and the `params` argument,
+- support parameterized queries through `dbBind()` and the `params` argument,
   so that values never have to be pasted into the SQL string
 
 It is explicitly not trying to:
@@ -89,7 +89,6 @@ pak::pak("r-dbi/DBI")
 pak::pak("r-dbi/RMariaDB")
 ```
 
-Discussions associated with DBI and related database packages take place on [R-SIG-DB](https://stat.ethz.ch/mailman/listinfo/r-sig-db).
 The website [Databases using R](https://solutions.posit.co/connections/db/) describes the tools and best practices in this ecosystem.
 
 Installation from source on Linux or OS X currently requires [`MariaDB Connector/C`](https://mariadb.org/download/?t=connector&p=connector-c),
@@ -148,7 +147,7 @@ For a default single user install of MariaDB, the following code should work:
     user="root"
     password=""
 
-## Acknowledgements
+## Acknowledgments
 
 Many thanks to Christoph M. Friedrich, John Heuer, Kurt Hornik, Torsten Hothorn, Saikat Debroy, Matthew Kelly, Brian D. Ripley,
 Mikhail Kondrin, Jake Luciani, Jens Nieschulze, Deepayan Sarkar, Louis Springer, Duncan Temple Lang, Luis Torgo,

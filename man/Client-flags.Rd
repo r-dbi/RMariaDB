@@ -43,7 +43,7 @@ Add the flag \code{CLIENT_IGNORE_SPACE} to make the server ignore such spaces fo
 Alternatively, run \verb{SET SESSION sql_mode = CONCAT(@@sql_mode, ',IGNORE_SPACE')} after connecting.
 With this setting, the names of built-in functions become reserved words,
 so a table or column with such a name must be quoted with backticks.
-See \url{https://mariadb.com/kb/en/sql-mode/#ignore_space} for details.
+See \url{https://mariadb.com/docs/server/server-management/variables-and-modes/sql_mode#ignore_space} for details.
 }
 \examples{
 \dontrun{
@@ -62,5 +62,5 @@ dbGetQuery(con3, "SELECT EXTRACT (YEAR FROM DATE '2024-01-15') AS y")
 
 }
 \seealso{
-The \code{flags} argument at https://mariadb.com/kb/en/library/mysql_real_connect.
+The \code{flags} argument of \code{mysql_real_connect()} in the MariaDB Connector/C documentation.
 }

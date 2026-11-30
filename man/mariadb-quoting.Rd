@@ -38,6 +38,10 @@
 
 \S4method{dbUnquoteIdentifier}{MariaDBConnection,SQL}(conn, x, ...)
 }
+\value{
+\code{dbQuoteIdentifier()}, \code{dbQuoteLiteral()} and \code{dbQuoteString()} return an \link[DBI:SQL]{SQL} object.
+\code{dbUnquoteIdentifier()} returns a list of \link{Id} objects.
+}
 \description{
 In MariaDB, identifiers are enclosed in backticks, e.g. \code{`x`}.
 }

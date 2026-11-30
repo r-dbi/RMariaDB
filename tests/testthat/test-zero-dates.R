@@ -1,5 +1,6 @@
 test_that("zero dates (DATE, DATETIME, TIMESTAMP) and partial zero dates (DATE, DATETIME) are returned as NA", {
   skip_on_cran()
+  skip_if_no_server()
 
   con <- mariadb_default()
   on.exit(dbDisconnect(con))

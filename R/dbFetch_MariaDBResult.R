@@ -12,13 +12,17 @@
 #' @inheritParams DBI::sqlRownamesToColumn
 #' @param n Number of rows to retrieve.
 #'   Use -1 to retrieve all rows.
-#' @param params A list of query parameters to be substituted into a parameterised query.
+#' @param params A list of query parameters to be substituted into a parameterized query.
 #' @param statement A character vector of length one specifying the SQL statement
 #'   that should be executed.  Only a single SQL statement should be provided.
 #' @param ... Unused.
 #'   Needed for compatibility with generic.
 #' @param immediate If TRUE, uses the `mysql_real_query()` API instead of `mysql_stmt_init()`.
 #'   This allows passing multiple statements (with [CLIENT_MULTI_STATEMENTS]) and turns off the ability to pass parameters.
+#' @return `dbSendQuery()` and `dbSendStatement()` return an object of class [MariaDBResult-class].
+#' `dbFetch()` returns a data frame.
+#' `dbGetStatement()` returns the SQL statement as a string.
+#' `dbBind()` returns its `res` argument invisibly, and `dbClearResult()` returns `TRUE` invisibly.
 #' @examples
 #' if (mariadbHasDefault()) {
 #'   con <- dbConnect(RMariaDB::MariaDB(), dbname = "test")

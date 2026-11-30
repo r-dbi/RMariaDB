@@ -8,6 +8,7 @@ NULL
 #'
 #' @param conn a [MariaDBConnection-class] object, as produced by [DBI::dbConnect()].
 #' @param ... Unused.
+#' @return `TRUE`, invisibly.
 #' @examples
 #' if (mariadbHasDefault()) {
 #'   con <- dbConnect(RMariaDB::MariaDB(), dbname = "test")

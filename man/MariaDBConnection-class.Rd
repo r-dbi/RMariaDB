@@ -29,6 +29,12 @@
 
 \S4method{show}{MariaDBConnection}(object)
 }
+\value{
+\code{format()} returns a string that describes the connection.
+\code{show()} prints the connection and returns \code{NULL} invisibly.
+\code{dbGetInfo()} returns a named list with details of the connection.
+\code{dbIsValid()} returns \code{TRUE} or \code{FALSE}, and \code{dbDisconnect()} returns \code{TRUE} invisibly.
+}
 \description{
 \code{"MariaDBConnection"} objects are usually created by \code{\link[DBI:dbConnect]{DBI::dbConnect()}}.
 They represent a connection to a MariaDB or MySQL database.

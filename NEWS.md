@@ -103,6 +103,9 @@
 
 - `?"Client-flags"` explains `CLIENT_IGNORE_SPACE` for function names followed by a space (#649).
 
+## Chore
+
+- RMariaDB requires DBI 1.4.0 or later.
 
 # RMariaDB 1.3.5 (2026-02-05)
 
@@ -402,7 +405,7 @@ Initial release, compliant to the DBI specification.
 
  *  RMariaDB fully supports DATE and DATETIME columns. On output, DATE columns
     will be converted to vectors of `Date`s and DATETIME will be converted
-    to `POSIXct`. To faciliate correct computation of time zone, RMariaDB
+    to `POSIXct`. To facilitate correct computation of time zone, RMariaDB
     always sets the session timezone to UTC.
 
  *  RMariaDB has been rewritten (essentially from scratch) in C++ with
@@ -414,7 +417,7 @@ Initial release, compliant to the DBI specification.
 
  *  Support for prepared queries: create prepared query with `dbSendQuery()`
     and bind values with `dbBind()`. `dbSendQuery()` and `dbGetQuery()` also
-    support inline parameterised queries, like
+    support inline parameterized queries, like
     `dbGetQuery(mariadbDefault(), "SELECT * FROM mtcars WHERE cyl = :cyl",
     params = list(cyl = 4))`. This has no performance benefits but protects you
     from SQL injection attacks.
