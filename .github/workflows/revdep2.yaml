@@ -630,6 +630,8 @@ jobs:
         with:
           mariadb-version: "11.8"
 
+      # `shell: bash` runs with `-e`, so the step fails when the server is not reachable,
+      # and the last call connects as the runner's user, as the default connection does.
       - name: Create the test database, add time zone info
         run: |
           mysql -e "CREATE DATABASE IF NOT EXISTS test; ALTER DATABASE test CHARACTER SET 'utf8'; FLUSH PRIVILEGES;"
