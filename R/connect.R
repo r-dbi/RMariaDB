@@ -76,7 +76,7 @@ MariaDB <- function() {
 #' See <https://mariadb.com/docs/server/server-management/variables-and-modes/sql_mode#ignore_space> for details.
 #'
 #' @seealso
-#' The `flags` argument at https://mariadb.com/kb/en/library/mysql_real_connect.
+#' The `flags` argument at `https://mariadb.com/kb/en/library/mysql_real_connect`.
 #'
 #' @examples
 #' \dontrun{

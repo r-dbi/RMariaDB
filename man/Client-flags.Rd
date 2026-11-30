@@ -62,5 +62,5 @@ dbGetQuery(con3, "SELECT EXTRACT (YEAR FROM DATE '2024-01-15') AS y")
 
 }
 \seealso{
-The \code{flags} argument at https://mariadb.com/kb/en/library/mysql_real_connect.
+The \code{flags} argument at \verb{https://mariadb.com/kb/en/library/mysql_real_connect}.
 }

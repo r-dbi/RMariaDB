@@ -9,6 +9,10 @@ mariadbHasDefault()
 
 mariadbDefault()
 }
+\value{
+\code{mariadbHasDefault()} returns \code{TRUE} or \code{FALSE}.
+\code{mariadbDefault()} returns a connection to the default database, an object of class \link[=MariaDBConnection-class]{MariaDBConnection}.
+}
 \description{
 RMariaDB examples and tests connect to a database defined by the \code{rs-dbi} group in \verb{~/.my.cnf}.
 This function checks if that database is available, and if not, displays an informative message.

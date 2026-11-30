@@ -4,6 +4,8 @@
 #' This class should always be initialized with the [MariaDB()] function.
 #' It returns a singleton that allows you to connect to MariaDB.
 #'
+#' @return `dbGetInfo()` returns a named list with the driver and client library versions.
+#' `dbIsValid()` and `dbUnloadDriver()` return `TRUE`.
 #' @export
 #' @keywords internal
 setClass("MariaDBDriver",

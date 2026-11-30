@@ -5,6 +5,8 @@ NULL
 #'
 #' In MariaDB, identifiers are enclosed in backticks, e.g. `` `x` ``.
 #'
+#' @return `dbQuoteIdentifier()`, `dbQuoteLiteral()` and `dbQuoteString()` return an [SQL] object.
+#' `dbUnquoteIdentifier()` returns a list of [Id] objects.
 #' @keywords internal
 #' @name mariadb-quoting
 #' @examples

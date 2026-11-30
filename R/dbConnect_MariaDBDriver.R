@@ -106,8 +106,12 @@
 #'   The \pkg{RMariaDB} package supports both MariaDB and MySQL servers, but the SQL dialect and other details vary.
 #'   The default is to assume MariaDB if the version is >= 10.0.0, and MySQL otherwise.
 #'
+#' @return `MariaDB()` returns an object of class [MariaDBDriver-class].
+#' `dbConnect()` returns an object of class [MariaDBConnection-class],
+#' or of its subclass `"MySQLConnection"` for a MySQL server.
+#'
 #' @references
-#' Configuration files: https://mariadb.com/kb/en/library/configuring-mariadb-with-mycnf/
+#' Configuration files: `https://mariadb.com/kb/en/library/configuring-mariadb-with-mycnf/`
 #' @examples
 #' \dontrun{
 #' # Connect to a MariaDB database running locally

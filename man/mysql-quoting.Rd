@@ -9,6 +9,9 @@
 \usage{
 \S4method{dbQuoteLiteral}{MySQLConnection}(conn, x, ...)
 }
+\value{
+\code{dbQuoteLiteral()} returns an \link[DBI:SQL]{SQL} object.
+}
 \description{
 In MySQL, identifiers are enclosed in backticks, e.g. \code{`x`}.
 }
