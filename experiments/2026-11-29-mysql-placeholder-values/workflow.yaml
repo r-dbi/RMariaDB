@@ -1,0 +1,117 @@
+# A copy of .github/workflows/experiment-638.yaml, kept with the experiment as its record.
+# The original is dropped before any fix for #638 merges; this copy is not run from here.
+# To replicate, copy it to .github/workflows/ on a branch and set the branch under `on: push`.
+# Experiment harness for #638, not part of the package's CI.
+# It runs the plain-C reproducer in experiments/2026-11-29-mysql-placeholder-values/
+# against each server and client combination.
+# Drop this file, as a unit with the commits that add it, before any fix for #638 merges.
+name: experiment-638
+
+on:
+  push:
+    branches:
+      - claude/experiment-638
+    paths:
+      - .github/workflows/experiment-638.yaml
+      - experiments/2026-11-29-mysql-placeholder-values/**
+
+concurrency:
+  group: experiment-638-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  repro:
+    name: ${{ matrix.server }} server, ${{ matrix.client }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        server: [MariaDB, MySQL]
+        client: [libmariadb, libmysqlclient]
+    env:
+      EXP_DIR: experiments/2026-11-29-mysql-placeholder-values
+      OUT: output-${{ matrix.server }}-${{ matrix.client }}.txt
+
+    steps:
+      - uses: actions/checkout@v7
+
+      # The same server setup as .github/workflows/custom/after-install.
+      # Both actions create the runner's user at localhost with an empty password.
+      - uses: ankane/setup-mariadb@v1
+        if: matrix.server == 'MariaDB'
+        with:
+          mariadb-version: "11.8"
+
+      - uses: ankane/setup-mysql@v1
+        if: matrix.server == 'MySQL'
+        with:
+          mysql-version: "8.4"
+
+      - name: Locate the server socket
+        run: |
+          mysql -e "SELECT VERSION(), @@socket"
+          echo "EXP_SOCKET=$(mysql -NBe 'SELECT @@socket')" | tee -a "$GITHUB_ENV"
+
+      # On Ubuntu 26.04, libmariadb-dev pulls in mariadb-common, which conflicts with mysql-server
+      # (see .github/versions-matrix.R).
+      # Unpacking the packages without installing them sidesteps the conflict.
+      # The version differs between the runners:
+      # setup-mariadb adds the MariaDB repository, so the MariaDB runner gets its Connector/C,
+      # and the MySQL runner gets Ubuntu's.
+      - name: Unpack libmariadb (Connector/C)
+        if: matrix.client == 'libmariadb'
+        run: |
+          mkdir -p "$RUNNER_TEMP/debs" && cd "$RUNNER_TEMP/debs"
+          sudo apt-get update -y
+          apt-get download libmariadb3 libmariadb-dev
+          ls -l
+          for f in *.deb; do dpkg -x "$f" "$RUNNER_TEMP/libmariadb"; done
+          p="$RUNNER_TEMP/libmariadb"
+          inc="$p/usr/include/mariadb"
+          lib="$(dirname "$(find "$p" -name 'libmariadb.so*' | head -n 1)")"
+          plugin="$(dirname "$(find "$p" -name caching_sha2_password.so | head -n 1)")"
+          echo "CLIENT_CFLAGS=-I$inc" | tee -a "$GITHUB_ENV"
+          echo "CLIENT_LIBS=-L$lib -lmariadb -Wl,-rpath,$lib" | tee -a "$GITHUB_ENV"
+          echo "EXP_PLUGIN_DIR=$plugin" | tee -a "$GITHUB_ENV"
+
+      - name: Install libmysqlclient
+        if: matrix.client == 'libmysqlclient'
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y libmysqlclient-dev
+          dpkg -l | grep -i -E 'libmysqlclient|mysql-server|mariadb-server' || true
+          echo "CLIENT_CFLAGS=$(pkg-config --cflags mysqlclient)" | tee -a "$GITHUB_ENV"
+          echo "CLIENT_LIBS=$(pkg-config --libs mysqlclient)" | tee -a "$GITHUB_ENV"
+
+      - name: Build
+        run: |
+          gcc --version | head -n 1
+          gcc -std=c11 -D_DEFAULT_SOURCE -Wall -Wextra -O1 -o repro "$EXP_DIR/repro.c" $CLIENT_CFLAGS $CLIENT_LIBS
+          ldd repro | grep -i -E 'maria|mysql'
+
+      - name: Run
+        run: |
+          set -o pipefail
+          ./repro | tee "$OUT"
+
+      - name: Job summary
+        if: always()
+        run: |
+          {
+            echo "### ${{ matrix.server }} server, ${{ matrix.client }}"
+            echo
+            grep -E '^(client|server):' "$OUT" | sed 's/^/- /' || true
+            echo
+            grep '^VERDICT' "$OUT" | sed -e 's/^VERDICT /- /' || echo "- no verdicts"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: output-${{ matrix.server }}-${{ matrix.client }}
+          path: ${{ env.OUT }}
+          retention-days: 7
