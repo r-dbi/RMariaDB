@@ -30,6 +30,8 @@
   dbWriteTable(con, "tbl", df)
   ```
 
+- RMariaDB requires DBI 1.4.0 or later.
+
 ## Features
 
 - `dbConnect()` gains an `ssl.mode` argument that requires or relaxes TLS verification,
@@ -402,7 +404,7 @@ Initial release, compliant to the DBI specification.
 
  *  RMariaDB fully supports DATE and DATETIME columns. On output, DATE columns
     will be converted to vectors of `Date`s and DATETIME will be converted
-    to `POSIXct`. To faciliate correct computation of time zone, RMariaDB
+    to `POSIXct`. To facilitate correct computation of time zone, RMariaDB
     always sets the session timezone to UTC.
 
  *  RMariaDB has been rewritten (essentially from scratch) in C++ with
