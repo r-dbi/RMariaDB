@@ -1,5 +1,171 @@
 # Changelog
 
+## RMariaDB 1.4.0 (2026-11-30)
+
+### Breaking changes
+
+- `INT UNSIGNED` columns are returned as numeric, exact over their full
+  range, instead of as integer, which turned values above 2147483647
+  into negative values or `NA`
+  ([\#639](https://github.com/r-dbi/RMariaDB/issues/639)). Use
+  [`as.integer()`](https://rdrr.io/r/base/integer.html) on the column
+  where code relies on an integer and all values fit one.
+  `BIGINT UNSIGNED` and the other integer types are returned as before.
+
+  ``` r
+
+  dbExecute(con, "CREATE TEMPORARY TABLE t (x INT UNSIGNED)")
+  dbExecute(con, "INSERT INTO t VALUES (4294967295)")
+  dbGetQuery(con, "SELECT x FROM t")$x
+  #> [1] 4294967295
+  ```
+
+- `DATE`, `DATETIME` and `TIMESTAMP` values with a zero year, month or
+  day are returned as `NA` instead of as nonsensical dates
+  ([\#598](https://github.com/r-dbi/RMariaDB/issues/598)).
+
+- Writing time values that are infinite or out of range fails with an
+  error that names the affected columns, instead of storing garbage
+  ([\#623](https://github.com/r-dbi/RMariaDB/issues/623)). Replace such
+  values with `NA` before writing.
+
+- [`dbAppendTable()`](https://dbi.r-dbi.org/reference/dbAppendTable.html),
+  [`dbBind()`](https://dbi.r-dbi.org/reference/dbBind.html),
+  [`dbWriteTable()`](https://dbi.r-dbi.org/reference/dbWriteTable.html)
+  and [`sqlData()`](https://dbi.r-dbi.org/reference/sqlData.html) fail
+  on `Inf` and `-Inf` in numeric columns instead of writing `NULL`, also
+  with `load_data_local_infile = TRUE`
+  ([\#636](https://github.com/r-dbi/RMariaDB/issues/636)). `NaN` and
+  `NA` are still written as `NULL`. To keep the old behavior, replace
+  infinite values with `NA` before writing:
+
+  ``` r
+
+  df$x[is.infinite(df$x)] <- NA
+  dbWriteTable(con, "tbl", df)
+  ```
+
+### Features
+
+- [`dbConnect()`](https://dbi.r-dbi.org/reference/dbConnect.html) gains
+  an `ssl.mode` argument that requires or relaxes TLS verification,
+  modeled after the `--ssl-mode` option of the `mysql` command-line
+  client ([\#650](https://github.com/r-dbi/RMariaDB/issues/650)). It
+  takes `"disabled"`, `"preferred"`, `"required"`, `"verify_ca"` or
+  `"verify_identity"`. The default `NULL` keeps the behavior of the
+  client library.
+  [`?dbConnect`](https://dbi.r-dbi.org/reference/dbConnect.html) lists
+  which client library supports which mode. The error for a certificate
+  that fails verification points to `ssl.ca` and
+  `ssl.mode = "required"`, building on an earlier hint by
+  [@jeroen](https://github.com/jeroen).
+
+  ``` r
+
+  con <- dbConnect(
+    RMariaDB::MariaDB(),
+    host = Sys.getenv("DB_HOST"),
+    ssl.mode = "verify_identity",
+    ssl.ca = "~/certs/server-ca.pem"
+  )
+  ```
+
+- [`dbGetQueryArrow()`](https://dbi.r-dbi.org/reference/dbGetQueryArrow.html),
+  [`dbReadTableArrow()`](https://dbi.r-dbi.org/reference/dbReadTableArrow.html)
+  and the other Arrow generics, as well as
+  [`dbGetConnectArgs()`](https://dbi.r-dbi.org/reference/dbGetConnectArgs.html),
+  are reexported from DBI, so that DBI’s default methods apply to
+  RMariaDB’s connections and results
+  ([\#584](https://github.com/r-dbi/RMariaDB/issues/584)). RMariaDB now
+  requires DBI \>= 1.2.3.
+
+  ``` r
+
+  con <- dbConnect(RMariaDB::MariaDB(), dbname = "test")
+  stream <- dbGetQueryArrow(con, "SELECT 1 AS a, 'x' AS b")
+  as.data.frame(stream)
+  ```
+
+### Bug fixes
+
+- Bound times are rounded to the nearest microsecond
+  ([\#610](https://github.com/r-dbi/RMariaDB/issues/610)).
+
+- `hms` values of 256 hours or more are bound without wrapping around
+  ([\#616](https://github.com/r-dbi/RMariaDB/issues/616)).
+
+- Warnings are raised only after the C++ code is done with the result,
+  so that a calling handler can no longer free the result or close the
+  connection in use
+  ([\#632](https://github.com/r-dbi/RMariaDB/issues/632)).
+
+- The package compiles with the MySQL client library 26.x, detecting
+  MariaDB Connector/C by its own macros instead of by version number
+  ([\#628](https://github.com/r-dbi/RMariaDB/issues/628)).
+
+- `configure` no longer adds a Homebrew OpenSSL path on macOS, which
+  caused a warning on CRAN ([@jeroen](https://github.com/jeroen)).
+
+- [`dbBegin()`](https://dbi.r-dbi.org/reference/transactions.html),
+  [`dbCommit()`](https://dbi.r-dbi.org/reference/transactions.html),
+  [`dbExecute()`](https://dbi.r-dbi.org/reference/dbExecute.html),
+  [`dbExistsTable()`](https://dbi.r-dbi.org/reference/dbExistsTable.html),
+  [`dbRollback()`](https://dbi.r-dbi.org/reference/transactions.html)
+  and
+  [`dbSendQuery()`](https://dbi.r-dbi.org/reference/dbSendQuery.html) on
+  a disconnected connection fail with a clear error
+  ([\#640](https://github.com/r-dbi/RMariaDB/issues/640)).
+
+- [`dbBind()`](https://dbi.r-dbi.org/reference/dbBind.html) reads the
+  result types after execution, so that placeholder columns such as
+  `SELECT ? AS x` keep their values
+  ([\#618](https://github.com/r-dbi/RMariaDB/issues/618)).
+
+- [`dbBind()`](https://dbi.r-dbi.org/reference/dbBind.html) accepts
+  parameters whose names are all empty
+  ([\#607](https://github.com/r-dbi/RMariaDB/issues/607)).
+
+- [`dbBind()`](https://dbi.r-dbi.org/reference/dbBind.html) leaves the
+  result unbound after a failed rebind, instead of out of sync
+  ([\#620](https://github.com/r-dbi/RMariaDB/issues/620)).
+
+- [`dbCreateTable()`](https://dbi.r-dbi.org/reference/dbCreateTable.html)
+  gives character and factor columns without a non-`NA` value, such as
+  those of zero-row data frames, the type `TEXT` instead of `VARCHAR(1)`
+  ([\#588](https://github.com/r-dbi/RMariaDB/issues/588)).
+
+- [`dbDisconnect()`](https://dbi.r-dbi.org/reference/dbDisconnect.html)
+  closes the connection before freeing its result, and the methods of a
+  result whose connection is closed fail with a clear error instead of
+  crashing ([\#624](https://github.com/r-dbi/RMariaDB/issues/624)).
+
+- [`dbFetch()`](https://dbi.r-dbi.org/reference/dbFetch.html) reports
+  the server’s message when a fetch fails with MariaDB Connector/C
+  ([\#612](https://github.com/r-dbi/RMariaDB/issues/612)).
+
+- [`dbFetch()`](https://dbi.r-dbi.org/reference/dbFetch.html) stops with
+  a clear error when R code it calls, such as an interrupt handler,
+  closes its result or connection
+  ([\#629](https://github.com/r-dbi/RMariaDB/issues/629)).
+
+- [`dbHasCompleted()`](https://dbi.r-dbi.org/reference/dbHasCompleted.html)
+  and
+  [`dbGetRowCount()`](https://dbi.r-dbi.org/reference/dbGetRowCount.html)
+  follow [`dbBind()`](https://dbi.r-dbi.org/reference/dbBind.html) of a
+  query ([\#608](https://github.com/r-dbi/RMariaDB/issues/608)).
+
+### Documentation
+
+- The README installs the development version with
+  [`pak::pak()`](https://pak.r-lib.org/reference/pak.html)
+  ([\#556](https://github.com/r-dbi/RMariaDB/issues/556)), and replaces
+  dead links to the client libraries
+  ([\#561](https://github.com/r-dbi/RMariaDB/issues/561)).
+
+- [`?"Client-flags"`](https://rmariadb.r-dbi.org/reference/Client-flags.md)
+  explains `CLIENT_IGNORE_SPACE` for function names followed by a space
+  ([\#649](https://github.com/r-dbi/RMariaDB/issues/649)).
+
 ## RMariaDB 1.3.5 (2026-02-05)
 
 ### Bug fixes

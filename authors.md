@@ -24,16 +24,16 @@
 ## Citation
 
 Source:
-[`DESCRIPTION`](https://github.com/r-dbi/RMariaDB/blob/cran-1.3.5/DESCRIPTION)
+[`DESCRIPTION`](https://github.com/r-dbi/RMariaDB/blob/main/DESCRIPTION)
 
 Müller K, Ooms J, James D, DebRoy S, Wickham H, Horner J (2026).
 *RMariaDB: Database Interface and MariaDB Driver*. R package version
-1.3.5, <https://rmariadb.r-dbi.org>.
+1.4.0, <https://rmariadb.r-dbi.org>.
 
     @Manual{,
       title = {RMariaDB: Database Interface and MariaDB Driver},
       author = {Kirill Müller and Jeroen Ooms and David James and Saikat DebRoy and Hadley Wickham and Jeffrey Horner},
       year = {2026},
-      note = {R package version 1.3.5},
+      note = {R package version 1.4.0},
       url = {https://rmariadb.r-dbi.org},
     }

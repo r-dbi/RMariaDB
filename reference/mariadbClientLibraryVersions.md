@@ -19,6 +19,6 @@ client library version.
 
 ``` r
 mariadbClientLibraryVersions()
-#> 8.0.45 8.0.45 
-#>  80045  80045 
+#> 11.8.10-MariaDB          3.4.12 
+#>          110810           30412 
 ```

@@ -36,4 +36,5 @@ if (mariadbHasDefault()) {
   dbQuoteString(con, c("a b", "a'b"))
   dbDisconnect(con)
 }
+#> Warning: A connection from an earlier operation was garbage-collected without dbDisconnect(): call dbDisconnect() when finished working with a connection
 ```

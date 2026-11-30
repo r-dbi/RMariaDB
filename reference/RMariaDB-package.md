@@ -11,8 +11,6 @@ Useful links:
 
 - <https://github.com/r-dbi/RMariaDB>
 
-- <https://downloads.mariadb.org/connector-c/>
-
 - Report bugs at <https://github.com/r-dbi/RMariaDB/issues>
 
 ## Author
@@ -21,6 +19,9 @@ Useful links:
 ([ORCID](https://orcid.org/0000-0002-1416-3412))
 
 Authors:
+
+- Kirill Müller <kirill@cynkra.com>
+  ([ORCID](https://orcid.org/0000-0002-1416-3412))
 
 - Jeroen Ooms ([ORCID](https://orcid.org/0000-0002-4035-0289))
 

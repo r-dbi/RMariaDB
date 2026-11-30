@@ -170,8 +170,8 @@ otherwise a logical indicating whether the operation was successful.
 ## Details
 
 When using `load_data_local_infile = TRUE` in
-[`DBI::dbConnect()`](https://dbi.r-dbi.org/reference/dbConnect.html),
-pass `safe = FALSE` to
+[`dbConnect()`](https://dbi.r-dbi.org/reference/dbConnect.html), pass
+`safe = FALSE` to
 [`dbAppendTable()`](https://dbi.r-dbi.org/reference/dbAppendTable.html)
 to avoid transactions. Because `LOAD DATA INFILE` is used internally,
 this means that rows violating primary key constraints are now silently
@@ -203,6 +203,7 @@ if (mariadbHasDefault()) {
   dbReadTable(con, "mtcars")
   dbReadTable(con, "mtcars", row.names = FALSE)
 }
+#> Warning: A connection from an earlier operation was garbage-collected without dbDisconnect(): call dbDisconnect() when finished working with a connection
 #>    mpg cyl disp  hp drat    wt  qsec vs am gear carb
 #> 1 21.0   6  160 110 3.90 2.620 16.46  0  1    4    4
 #> 2 21.0   6  160 110 3.90 2.875 17.02  0  1    4    4
