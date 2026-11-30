@@ -1,4 +1,4 @@
-# RMariaDB 1.4.0 (2026-11-30)
+# RMariaDB 1.4.0 (2026-12-01)
 
 ## Breaking changes
 
