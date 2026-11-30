@@ -29,7 +29,6 @@ src\/RCS
 ^RMariaDB_types\.h$
 ^src/.*\.h\.gch$
 ^clion-test\.R$
-^cran-comments\.md$
 ^_pkgdown\.yml$
 ^docs$
 ^CRAN-RELEASE$
