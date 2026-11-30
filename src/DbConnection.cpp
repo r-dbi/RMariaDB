@@ -126,6 +126,8 @@ void DbConnection::connect(
   const SslMode ssl_mode_opt(ssl_mode);
 
   this->pConn_ = mysql_init(NULL);
+  bool reconnect = 1;
+  mysql_options(this->pConn_, MYSQL_OPT_RECONNECT, &reconnect);
   // Enable LOCAL INFILE for fast data ingest
   unsigned int local_infile = 1;
   mysql_options(this->pConn_, MYSQL_OPT_LOCAL_INFILE, &local_infile);
