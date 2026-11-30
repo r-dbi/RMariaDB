@@ -111,7 +111,7 @@
 #' or of its subclass `"MySQLConnection"` for a MySQL server.
 #'
 #' @references
-#' Configuration files: `https://mariadb.com/kb/en/library/configuring-mariadb-with-mycnf/`
+#' Configuration files: "Configuring MariaDB with Option Files" in the MariaDB documentation.
 #' @examples
 #' \dontrun{
 #' # Connect to a MariaDB database running locally

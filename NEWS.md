@@ -30,8 +30,6 @@
   dbWriteTable(con, "tbl", df)
   ```
 
-- RMariaDB requires DBI 1.4.0 or later.
-
 ## Features
 
 - `dbConnect()` gains an `ssl.mode` argument that requires or relaxes TLS verification,
@@ -104,6 +102,10 @@
   and replaces dead links to the client libraries (#561).
 
 - `?"Client-flags"` explains `CLIENT_IGNORE_SPACE` for function names followed by a space (#649).
+
+## Chore
+
+- RMariaDB requires DBI 1.4.0 or later.
 
 
 # RMariaDB 1.3.5 (2026-02-05)
@@ -416,7 +418,7 @@ Initial release, compliant to the DBI specification.
 
  *  Support for prepared queries: create prepared query with `dbSendQuery()`
     and bind values with `dbBind()`. `dbSendQuery()` and `dbGetQuery()` also
-    support inline parameterised queries, like
+    support inline parameterized queries, like
     `dbGetQuery(mariadbDefault(), "SELECT * FROM mtcars WHERE cyl = :cyl",
     params = list(cyl = 4))`. This has no performance benefits but protects you
     from SQL injection attacks.

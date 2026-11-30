@@ -234,5 +234,5 @@ if (mariadbHasDefault()) {
 
 }
 \references{
-Configuration files: \verb{https://mariadb.com/kb/en/library/configuring-mariadb-with-mycnf/}
+Configuration files: "Configuring MariaDB with Option Files" in the MariaDB documentation.
 }

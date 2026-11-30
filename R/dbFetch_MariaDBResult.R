@@ -12,7 +12,7 @@
 #' @inheritParams DBI::sqlRownamesToColumn
 #' @param n Number of rows to retrieve.
 #'   Use -1 to retrieve all rows.
-#' @param params A list of query parameters to be substituted into a parameterised query.
+#' @param params A list of query parameters to be substituted into a parameterized query.
 #' @param statement A character vector of length one specifying the SQL statement
 #'   that should be executed.  Only a single SQL statement should be provided.
 #' @param ... Unused.

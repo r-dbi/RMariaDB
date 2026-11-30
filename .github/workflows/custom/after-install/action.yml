@@ -67,8 +67,9 @@ runs:
         fi
       shell: bash
 
-    # Tests that need the server skip when it is unreachable,
-    # except where this variable says that CI started one: there they fail.
+    # With this variable set, DBItest runs and the tests guarded by skip_if_no_server()
+    # fail instead of skipping when they cannot connect.
+    # Tests that use mariadbDefault() or skip on a failed connection still skip silently.
     - name: Require the test server in the tests
       run: |
         echo "RMARIADB_TEST_SERVER=true" >> "$GITHUB_ENV"

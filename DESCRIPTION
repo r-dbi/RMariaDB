@@ -41,10 +41,10 @@ LinkingTo:
     cpp11
 Config/autostyle/scope: line_breaks
 Config/autostyle/strict: false
-Config/comment/gha/filter: No MariaDB server exists for ARM64 Windows, and
-    the DBItest suite needs a live one -- it connects in
-    tests/testthat/helper-DBItest.R and has no path that skips when the
-    server is absent. ankane/setup-mariadb falls back to the winx64 MSI
+Config/comment/gha/filter: No MariaDB server exists for ARM64 Windows.
+    CI requires one for DBItest and the server tests: after-install sets
+    RMARIADB_TEST_SERVER, which turns their skip into a failure when no
+    server is reachable. ankane/setup-mariadb falls back to the winx64 MSI
     there and msiexec cannot install it, so the entry dies in
     after-install after about four and a half minutes. Drop this filter
     once MariaDB publishes an ARM64 Windows server.

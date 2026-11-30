@@ -35,7 +35,7 @@
 \arguments{
 \item{res}{A \link[=MariaDBResult-class]{MariaDBResult} object.}
 
-\item{params}{A list of query parameters to be substituted into a parameterised query.}
+\item{params}{A list of query parameters to be substituted into a parameterized query.}
 
 \item{...}{Unused.
 Needed for compatibility with generic.}

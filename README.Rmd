@@ -30,7 +30,7 @@ RMariaDB aims to:
 - speak to both MariaDB and MySQL servers, which differ in SQL dialect and in other details
 - map MariaDB types to R types that do not lose information:
   64-bit integers via `bit64`, binary columns via `blob`, and date-time columns with an explicit connection time zone
-- support parameterised queries through `dbBind()` and the `params` argument,
+- support parameterized queries through `dbBind()` and the `params` argument,
   so that values never have to be pasted into the SQL string
 
 It is explicitly not trying to:
@@ -170,7 +170,7 @@ user="root"
 password=""
 ```
 
-## Acknowledgements
+## Acknowledgments
 
 Many thanks to Christoph M. Friedrich, John Heuer, Kurt Hornik, Torsten Hothorn, Saikat Debroy, Matthew Kelly, Brian D. Ripley,
 Mikhail Kondrin, Jake Luciani, Jens Nieschulze, Deepayan Sarkar, Louis Springer, Duncan Temple Lang, Luis Torgo,
