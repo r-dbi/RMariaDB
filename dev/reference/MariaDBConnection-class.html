@@ -59,6 +59,13 @@ They represent a connection to a MariaDB or MySQL database.</p>
     </div>
 
     <div class="section level2">
+    <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
+    <p><code><a href="https://rdrr.io/r/base/format.html" class="external-link">format()</a></code> returns a string that describes the connection.
+<code><a href="https://rdrr.io/r/methods/show.html" class="external-link">show()</a></code> prints the connection and returns <code>NULL</code> invisibly.
+<code><a href="https://dbi.r-dbi.org/reference/dbGetInfo.html" class="external-link">dbGetInfo()</a></code> returns a named list with details of the connection.
+<code><a href="https://dbi.r-dbi.org/reference/dbIsValid.html" class="external-link">dbIsValid()</a></code> returns <code>TRUE</code> or <code>FALSE</code>, and <code><a href="https://dbi.r-dbi.org/reference/dbDisconnect.html" class="external-link">dbDisconnect()</a></code> returns <code>TRUE</code> invisibly.</p>
+    </div>
+    <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
     <p>The <code>"MySQLConnection"</code> class is a subclass of <code>"MariaDBConnection"</code>.
 Objects of that class are created by <code>dbConnect(MariaDB(), ..., mysql = TRUE)</code> to indicate that the server is a MySQL server.

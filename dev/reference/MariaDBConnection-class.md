@@ -23,6 +23,19 @@ dbIsValid(dbObj, ...)
 show(object)
 ```
 
+## Value
+
+[`format()`](https://rdrr.io/r/base/format.html) returns a string that
+describes the connection.
+[`show()`](https://rdrr.io/r/methods/show.html) prints the connection
+and returns `NULL` invisibly.
+[`dbGetInfo()`](https://dbi.r-dbi.org/reference/dbGetInfo.html) returns
+a named list with details of the connection.
+[`dbIsValid()`](https://dbi.r-dbi.org/reference/dbIsValid.html) returns
+`TRUE` or `FALSE`, and
+[`dbDisconnect()`](https://dbi.r-dbi.org/reference/dbDisconnect.html)
+returns `TRUE` invisibly.
+
 ## Details
 
 The `"MySQLConnection"` class is a subclass of `"MariaDBConnection"`.

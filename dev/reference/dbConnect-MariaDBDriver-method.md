@@ -220,6 +220,15 @@ dbConnect(
   is to assume MariaDB if the version is \>= 10.0.0, and MySQL
   otherwise.
 
+## Value
+
+`MariaDB()` returns an object of class
+[MariaDBDriver](https://rmariadb.r-dbi.org/dev/reference/MariaDBDriver-class.md).
+[`dbConnect()`](https://dbi.r-dbi.org/reference/dbConnect.html) returns
+an object of class
+[MariaDBConnection](https://rmariadb.r-dbi.org/dev/reference/MariaDBConnection-class.md),
+or of its subclass `"MySQLConnection"` for a MySQL server.
+
 ## Time zones
 
 MySQL and MariaDB support named time zones, they must be installed on
@@ -244,8 +253,8 @@ library which do not support this feature.
 
 ## References
 
-Configuration files:
-https://mariadb.com/kb/en/library/configuring-mariadb-with-mycnf/
+Configuration files: "Configuring MariaDB with Option Files" in the
+MariaDB documentation.
 
 ## Examples
 

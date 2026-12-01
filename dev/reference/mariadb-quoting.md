@@ -27,6 +27,16 @@ dbQuoteString(conn, x, ...)
 dbUnquoteIdentifier(conn, x, ...)
 ```
 
+## Value
+
+[`dbQuoteIdentifier()`](https://dbi.r-dbi.org/reference/dbQuoteIdentifier.html),
+[`dbQuoteLiteral()`](https://dbi.r-dbi.org/reference/dbQuoteLiteral.html)
+and
+[`dbQuoteString()`](https://dbi.r-dbi.org/reference/dbQuoteString.html)
+return an [SQL](https://dbi.r-dbi.org/reference/SQL.html) object.
+[`dbUnquoteIdentifier()`](https://dbi.r-dbi.org/reference/dbUnquoteIdentifier.html)
+returns a list of [Id](https://dbi.r-dbi.org/reference/Id.html) objects.
+
 ## Examples
 
 ``` r

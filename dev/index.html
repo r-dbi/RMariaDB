@@ -61,7 +61,7 @@
 <li>take over from RMySQL as the R interface to MySQL and MariaDB</li>
 <li>speak to both MariaDB and MySQL servers, which differ in SQL dialect and in other details</li>
 <li>map MariaDB types to R types that do not lose information: 64-bit integers via <code>bit64</code>, binary columns via <code>blob</code>, and date-time columns with an explicit connection time zone</li>
-<li>support parameterised queries through <code><a href="https://dbi.r-dbi.org/reference/dbBind.html" class="external-link">dbBind()</a></code> and the <code>params</code> argument, so that values never have to be pasted into the SQL string</li>
+<li>support parameterized queries through <code><a href="https://dbi.r-dbi.org/reference/dbBind.html" class="external-link">dbBind()</a></code> and the <code>params</code> argument, so that values never have to be pasted into the SQL string</li>
 </ul>
 <p>It is explicitly not trying to:</p>
 <ul>
@@ -116,7 +116,7 @@
 <code class="sourceCode R"><span><span class="co"># install.packages("pak")</span></span>
 <span><span class="fu">pak</span><span class="fu">::</span><span class="fu"><a href="https://pak.r-lib.org/reference/pak.html" class="external-link">pak</a></span><span class="op">(</span><span class="st">"r-dbi/DBI"</span><span class="op">)</span></span>
 <span><span class="fu">pak</span><span class="fu">::</span><span class="fu"><a href="https://pak.r-lib.org/reference/pak.html" class="external-link">pak</a></span><span class="op">(</span><span class="st">"r-dbi/RMariaDB"</span><span class="op">)</span></span></code></pre></div>
-<p>Discussions associated with DBI and related database packages take place on <a href="https://stat.ethz.ch/mailman/listinfo/r-sig-db" class="external-link">R-SIG-DB</a>. The website <a href="https://solutions.posit.co/connections/db/" class="external-link">Databases using R</a> describes the tools and best practices in this ecosystem.</p>
+<p>The website <a href="https://solutions.posit.co/connections/db/" class="external-link">Databases using R</a> describes the tools and best practices in this ecosystem.</p>
 <p>Installation from source on Linux or OS X currently requires <a href="https://mariadb.org/download/?t=connector&amp;p=connector-c" class="external-link"><code>MariaDB Connector/C</code></a>, preferably in version 2.3.4/3.0.3 or later. With older versions, character and blob columns do not work reliably. Alternatively, Oracle’s <a href="https://packages.debian.org/stable/default-libmysqlclient-dev" class="external-link">libmysqlclient</a> can be used.</p>
 <div class="section level3">
 <h3 id="connectorc">Connector/C<a class="anchor" aria-label="anchor" href="#connectorc"></a>
@@ -154,7 +154,7 @@
 <span id="cb11-4"><a href="#cb11-4" tabindex="-1"></a>password<span class="ot">=</span><span class="st">""</span></span></code></pre></div>
 </div>
 <div class="section level2">
-<h2 id="acknowledgements">Acknowledgements<a class="anchor" aria-label="anchor" href="#acknowledgements"></a>
+<h2 id="acknowledgments">Acknowledgments<a class="anchor" aria-label="anchor" href="#acknowledgments"></a>
 </h2>
 <p>Many thanks to Christoph M. Friedrich, John Heuer, Kurt Hornik, Torsten Hothorn, Saikat Debroy, Matthew Kelly, Brian D. Ripley, Mikhail Kondrin, Jake Luciani, Jens Nieschulze, Deepayan Sarkar, Louis Springer, Duncan Temple Lang, Luis Torgo, Arend P. van der Veen, Felix Weninger, J. T. Lindgren, Crespin Miller, and Michal Okonlewski, Seth Falcon and Paul Gilbert for comments, suggestions, bug reports, and patches to the original <a href="https://cran.r-project.org/package=RMySQL" class="external-link">RMySQL</a> package, and to all contributors (of <a href="https://github.com/r-dbi/RMariaDB/graphs/contributors" class="external-link">code</a> and discussions) to this package.</p>
 </div>

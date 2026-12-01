@@ -5,7 +5,7 @@
 Changes since v1.4.0:
 <https://github.com/r-dbi/RMariaDB/compare/v1.4.0...main>
 
-## RMariaDB 1.4.0 (2026-11-30)
+## RMariaDB 1.4.0 (2026-12-01)
 
 ### Breaking changes
 
@@ -170,6 +170,10 @@ Changes since v1.4.0:
 - [`?"Client-flags"`](https://rmariadb.r-dbi.org/dev/reference/Client-flags.md)
   explains `CLIENT_IGNORE_SPACE` for function names followed by a space
   ([\#649](https://github.com/r-dbi/RMariaDB/issues/649)).
+
+### Chore
+
+- RMariaDB requires DBI 1.4.0 or later.
 
 ## RMariaDB 1.3.5 (2026-02-05)
 
@@ -669,8 +673,8 @@ Initial release, compliant to the DBI specification.
 
 - RMariaDB fully supports DATE and DATETIME columns. On output, DATE
   columns will be converted to vectors of `Date`s and DATETIME will be
-  converted to `POSIXct`. To faciliate correct computation of time zone,
-  RMariaDB always sets the session timezone to UTC.
+  converted to `POSIXct`. To facilitate correct computation of time
+  zone, RMariaDB always sets the session timezone to UTC.
 
 - RMariaDB has been rewritten (essentially from scratch) in C++ with
   Rcpp. This has considerably reduced the amount of code, and allow us
@@ -685,7 +689,7 @@ Initial release, compliant to the DBI specification.
   [`dbBind()`](https://dbi.r-dbi.org/reference/dbBind.html).
   [`dbSendQuery()`](https://dbi.r-dbi.org/reference/dbSendQuery.html)
   and [`dbGetQuery()`](https://dbi.r-dbi.org/reference/dbGetQuery.html)
-  also support inline parameterised queries, like
+  also support inline parameterized queries, like
   `dbGetQuery(mariadbDefault(), "SELECT * FROM mtcars WHERE cyl = :cyl", params = list(cyl = 4))`.
   This has no performance benefits but protects you from SQL injection
   attacks.

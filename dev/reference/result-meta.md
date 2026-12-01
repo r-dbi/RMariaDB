@@ -29,6 +29,17 @@ dbHasCompleted(res, ...)
 
   Ignored. Needed for compatibility with generic
 
+## Value
+
+[`dbColumnInfo()`](https://dbi.r-dbi.org/reference/dbColumnInfo.html)
+returns a data frame with one row per column of the result.
+[`dbGetRowCount()`](https://dbi.r-dbi.org/reference/dbGetRowCount.html)
+and
+[`dbGetRowsAffected()`](https://dbi.r-dbi.org/reference/dbGetRowsAffected.html)
+return a number, and
+[`dbHasCompleted()`](https://dbi.r-dbi.org/reference/dbHasCompleted.html)
+returns `TRUE` or `FALSE`.
+
 ## Examples
 
 ``` r

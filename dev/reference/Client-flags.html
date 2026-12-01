@@ -58,11 +58,11 @@ Add the flag <code>CLIENT_IGNORE_SPACE</code> to make the server ignore such spa
 Alternatively, run <code>SET SESSION sql_mode = CONCAT(@@sql_mode, ',IGNORE_SPACE')</code> after connecting.
 With this setting, the names of built-in functions become reserved words,
 so a table or column with such a name must be quoted with backticks.
-See <a href="https://mariadb.com/kb/en/sql-mode/#ignore_space" class="external-link">https://mariadb.com/kb/en/sql-mode/#ignore_space</a> for details.</p>
+See <a href="https://mariadb.com/docs/server/server-management/variables-and-modes/sql_mode#ignore_space" class="external-link">https://mariadb.com/docs/server/server-management/variables-and-modes/sql_mode#ignore_space</a> for details.</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>
-    <div class="dont-index"><p>The <code>flags</code> argument at https://mariadb.com/kb/en/library/mysql_real_connect.</p></div>
+    <div class="dont-index"><p>The <code>flags</code> argument of <code>mysql_real_connect()</code> in the MariaDB Connector/C documentation.</p></div>
     </div>
 
     <div class="section level2">

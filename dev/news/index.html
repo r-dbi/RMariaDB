@@ -37,7 +37,7 @@
 <p>Changes since v1.4.0: <a href="https://github.com/r-dbi/RMariaDB/compare/v1.4.0...main" class="external-link uri">https://github.com/r-dbi/RMariaDB/compare/v1.4.0...main</a></p>
 </div>
     <div class="section level2">
-<h2 class="pkg-version" data-toc-text="1.4.0" id="rmariadb-140-2026-11-30">RMariaDB 1.4.0 (2026-11-30)<a class="anchor" aria-label="anchor" href="#rmariadb-140-2026-11-30"></a></h2>
+<h2 class="pkg-version" data-toc-text="1.4.0" id="rmariadb-140-2026-12-01">RMariaDB 1.4.0 (2026-12-01)<a class="anchor" aria-label="anchor" href="#rmariadb-140-2026-12-01"></a></h2>
 <div class="section level3">
 <h3 id="breaking-changes-1-4-0">Breaking changes<a class="anchor" aria-label="anchor" href="#breaking-changes-1-4-0"></a></h3>
 <ul><li>
@@ -98,6 +98,10 @@
 <h3 id="documentation-1-4-0">Documentation<a class="anchor" aria-label="anchor" href="#documentation-1-4-0"></a></h3>
 <ul><li><p>The README installs the development version with <code><a href="https://pak.r-lib.org/reference/pak.html" class="external-link">pak::pak()</a></code> (<a href="https://github.com/r-dbi/RMariaDB/issues/556" class="external-link">#556</a>), and replaces dead links to the client libraries (<a href="https://github.com/r-dbi/RMariaDB/issues/561" class="external-link">#561</a>).</p></li>
 <li><p><code><a href="../reference/Client-flags.html">?"Client-flags"</a></code> explains <code>CLIENT_IGNORE_SPACE</code> for function names followed by a space (<a href="https://github.com/r-dbi/RMariaDB/issues/649" class="external-link">#649</a>).</p></li>
+</ul></div>
+<div class="section level3">
+<h3 id="chore-1-4-0">Chore<a class="anchor" aria-label="anchor" href="#chore-1-4-0"></a></h3>
+<ul><li>RMariaDB requires DBI 1.4.0 or later.</li>
 </ul></div>
 </div>
     <div class="section level2">
@@ -405,9 +409,9 @@
 </ul></div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.11-1" id="rmariadb-011-1-2016-03-24">RMariaDB 0.11-1 (2016-03-24)<a class="anchor" aria-label="anchor" href="#rmariadb-011-1-2016-03-24"></a></h2>
-<ul><li><p>RMariaDB fully supports DATE and DATETIME columns. On output, DATE columns will be converted to vectors of <code>Date</code>s and DATETIME will be converted to <code>POSIXct</code>. To faciliate correct computation of time zone, RMariaDB always sets the session timezone to UTC.</p></li>
+<ul><li><p>RMariaDB fully supports DATE and DATETIME columns. On output, DATE columns will be converted to vectors of <code>Date</code>s and DATETIME will be converted to <code>POSIXct</code>. To facilitate correct computation of time zone, RMariaDB always sets the session timezone to UTC.</p></li>
 <li><p>RMariaDB has been rewritten (essentially from scratch) in C++ with Rcpp. This has considerably reduced the amount of code, and allow us to take advantage of the more sophisticated memory management tools available in Rcpp. This rewrite should yield some minor performance improvements, but most importantly protect against memory leaks and crashes. It also provides a better base for future development.</p></li>
-<li><p>Support for prepared queries: create prepared query with <code><a href="https://dbi.r-dbi.org/reference/dbSendQuery.html" class="external-link">dbSendQuery()</a></code> and bind values with <code><a href="https://dbi.r-dbi.org/reference/dbBind.html" class="external-link">dbBind()</a></code>. <code><a href="https://dbi.r-dbi.org/reference/dbSendQuery.html" class="external-link">dbSendQuery()</a></code> and <code><a href="https://dbi.r-dbi.org/reference/dbGetQuery.html" class="external-link">dbGetQuery()</a></code> also support inline parameterised queries, like <code>dbGetQuery(mariadbDefault(), "SELECT * FROM mtcars WHERE cyl = :cyl", params = list(cyl = 4))</code>. This has no performance benefits but protects you from SQL injection attacks.</p></li>
+<li><p>Support for prepared queries: create prepared query with <code><a href="https://dbi.r-dbi.org/reference/dbSendQuery.html" class="external-link">dbSendQuery()</a></code> and bind values with <code><a href="https://dbi.r-dbi.org/reference/dbBind.html" class="external-link">dbBind()</a></code>. <code><a href="https://dbi.r-dbi.org/reference/dbSendQuery.html" class="external-link">dbSendQuery()</a></code> and <code><a href="https://dbi.r-dbi.org/reference/dbGetQuery.html" class="external-link">dbGetQuery()</a></code> also support inline parameterized queries, like <code>dbGetQuery(mariadbDefault(), "SELECT * FROM mtcars WHERE cyl = :cyl", params = list(cyl = 4))</code>. This has no performance benefits but protects you from SQL injection attacks.</p></li>
 <li><p><code><a href="https://dbi.r-dbi.org/reference/dbListFields.html" class="external-link">dbListFields()</a></code> has been removed. Please use <code><a href="https://dbi.r-dbi.org/reference/dbColumnInfo.html" class="external-link">dbColumnInfo()</a></code> instead.</p></li>
 <li><p><code><a href="https://dbi.r-dbi.org/reference/dbGetInfo.html" class="external-link">dbGetInfo()</a></code> has been removed. Please use the individual metadata functions.</p></li>
 <li><p>Information formerly contain in <code><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary()</a></code> methods has now been integrated into <code><a href="https://rdrr.io/r/methods/show.html" class="external-link">show()</a></code> methods.</p></li>

@@ -31,6 +31,11 @@ dbDataType(dbObj, obj, ...)
 
   any other parameters that individual methods may need.
 
+## Value
+
+A character vector of SQL data types, one for each column of `obj` if it
+is a data frame, or of length one otherwise.
+
 ## Examples
 
 ``` r

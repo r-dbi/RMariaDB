@@ -14,6 +14,12 @@ mariadbHasDefault()
 mariadbDefault()
 ```
 
+## Value
+
+`mariadbHasDefault()` returns `TRUE` or `FALSE`. `mariadbDefault()`
+returns a connection to the default database, an object of class
+[MariaDBConnection](https://rmariadb.r-dbi.org/dev/reference/MariaDBConnection-class.md).
+
 ## Examples
 
 ``` r
@@ -22,4 +28,6 @@ if (mariadbHasDefault()) {
   dbListTables(db)
   dbDisconnect(db)
 }
+#> Warning: A connection from an earlier operation was garbage-collected without dbDisconnect(): call dbDisconnect() when finished working with a connection
+#> Warning: A connection from an earlier operation was garbage-collected without dbDisconnect(): call dbDisconnect() when finished working with a connection
 ```

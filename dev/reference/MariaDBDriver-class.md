@@ -17,3 +17,11 @@ dbIsValid(dbObj, ...)
 # S4 method for class 'MariaDBDriver'
 dbUnloadDriver(drv, ...)
 ```
+
+## Value
+
+[`dbGetInfo()`](https://dbi.r-dbi.org/reference/dbGetInfo.html) returns
+a named list with the driver and client library versions.
+[`dbIsValid()`](https://dbi.r-dbi.org/reference/dbIsValid.html) and
+[`dbUnloadDriver()`](https://dbi.r-dbi.org/reference/dbDriver.html)
+return `TRUE`.

@@ -30,6 +30,10 @@ dbRollback(conn, ...)
 
   Unused.
 
+## Value
+
+`TRUE`, invisibly.
+
 ## Examples
 
 ``` r

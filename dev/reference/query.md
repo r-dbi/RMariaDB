@@ -48,7 +48,7 @@ dbSendStatement(conn, statement, params = NULL, ..., immediate = FALSE)
 
 - params:
 
-  A list of query parameters to be substituted into a parameterised
+  A list of query parameters to be substituted into a parameterized
   query.
 
 - ...:
@@ -90,6 +90,21 @@ dbSendStatement(conn, statement, params = NULL, ..., immediate = FALSE)
   [CLIENT_MULTI_STATEMENTS](https://rmariadb.r-dbi.org/dev/reference/Client-flags.md))
   and turns off the ability to pass parameters.
 
+## Value
+
+[`dbSendQuery()`](https://dbi.r-dbi.org/reference/dbSendQuery.html) and
+[`dbSendStatement()`](https://dbi.r-dbi.org/reference/dbSendStatement.html)
+return an object of class
+[MariaDBResult](https://rmariadb.r-dbi.org/dev/reference/MariaDBResult-class.md).
+[`dbFetch()`](https://dbi.r-dbi.org/reference/dbFetch.html) returns a
+data frame.
+[`dbGetStatement()`](https://dbi.r-dbi.org/reference/dbGetStatement.html)
+returns the SQL statement as a string.
+[`dbBind()`](https://dbi.r-dbi.org/reference/dbBind.html) returns its
+`res` argument invisibly, and
+[`dbClearResult()`](https://dbi.r-dbi.org/reference/dbClearResult.html)
+returns `TRUE` invisibly.
+
 ## Examples
 
 ``` r
@@ -109,5 +124,6 @@ if (mariadbHasDefault()) {
   dbClearResult(res)
   dbDisconnect(con)
 }
+#> Warning: A connection from an earlier operation was garbage-collected without dbDisconnect(): call dbDisconnect() when finished working with a connection
 #> Warning: A connection from an earlier operation was garbage-collected without dbDisconnect(): call dbDisconnect() when finished working with a connection
 ```

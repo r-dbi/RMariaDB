@@ -50,6 +50,11 @@ This function checks if that database is available, and if not, displays an info
 <span><span class="fu">mariadbDefault</span><span class="op">(</span><span class="op">)</span></span></code></pre></div>
     </div>
 
+    <div class="section level2">
+    <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
+    <p><code>mariadbHasDefault()</code> returns <code>TRUE</code> or <code>FALSE</code>.
+<code>mariadbDefault()</code> returns a connection to the default database, an object of class <a href="MariaDBConnection-class.html">MariaDBConnection</a>.</p>
+    </div>
 
     <div class="section level2">
     <h2 id="ref-examples">Examples<a class="anchor" aria-label="anchor" href="#ref-examples"></a></h2>
@@ -58,6 +63,8 @@ This function checks if that database is available, and if not, displays an info
 <span class="r-in"><span>  <span class="fu"><a href="https://dbi.r-dbi.org/reference/dbListTables.html" class="external-link">dbListTables</a></span><span class="op">(</span><span class="va">db</span><span class="op">)</span></span></span>
 <span class="r-in"><span>  <span class="fu"><a href="https://dbi.r-dbi.org/reference/dbDisconnect.html" class="external-link">dbDisconnect</a></span><span class="op">(</span><span class="va">db</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="op">}</span></span></span>
+<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span class="warning">Warning: </span>A connection from an earlier operation was garbage-collected without dbDisconnect(): call dbDisconnect() when finished working with a connection</span>
+<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span class="warning">Warning: </span>A connection from an earlier operation was garbage-collected without dbDisconnect(): call dbDisconnect() when finished working with a connection</span>
 </code></pre></div>
     </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>
