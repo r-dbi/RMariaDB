@@ -20,6 +20,10 @@
 
 \item{\dots}{any other parameters that individual methods may need.}
 }
+\value{
+A character vector of SQL data types, one for each column of \code{obj} if it is a data frame,
+or of length one otherwise.
+}
 \description{
 This method is a straight-forward implementation of the corresponding generic function.
 }

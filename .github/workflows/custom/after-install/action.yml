@@ -67,6 +67,14 @@ runs:
         fi
       shell: bash
 
+    # With this variable set, DBItest runs and the tests guarded by skip_if_no_server()
+    # fail instead of skipping when they cannot connect.
+    # Tests that use mariadbDefault() or skip on a failed connection still skip silently.
+    - name: Require the test server in the tests
+      run: |
+        echo "RMARIADB_TEST_SERVER=true" >> "$GITHUB_ENV"
+      shell: bash
+
     # MariaDB's root@localhost authenticates via unix_socket,
     # which libmysqlclient (Homebrew mysql-client) does not support.
     # Create a password user and point the `[rs-dbi]` group of ~/.my.cnf at it.

@@ -71,6 +71,7 @@ test_that("fractional seconds in time (#288)", {
 
 test_that("timezone argument (#184)", {
   skip_on_cran()
+  skip_if_no_server()
 
   expect_warning(
     conn <- mariadb_default(timezone = "+02:00"),

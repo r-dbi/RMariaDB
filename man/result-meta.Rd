@@ -28,6 +28,11 @@
 \item{...}{Ignored.
 Needed for compatibility with generic}
 }
+\value{
+\code{dbColumnInfo()} returns a data frame with one row per column of the result.
+\code{dbGetRowCount()} and \code{dbGetRowsAffected()} return a number,
+and \code{dbHasCompleted()} returns \code{TRUE} or \code{FALSE}.
+}
 \description{
 See documentation of generics for more details.
 }

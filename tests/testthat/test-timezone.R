@@ -1,6 +1,7 @@
 skip_on_cran()
 
 test_that("timestamp without time zone is returned correctly for TZ set (#190)", {
+  skip_if_no_server()
   withr::local_timezone("America/Chicago")
 
   query <- "SELECT CAST('2018-01-01 12:30:00' AS DATETIME) AS a, @@SESSION.time_zone AS b"
@@ -47,6 +48,7 @@ test_that("timestamp without time zone is returned correctly for TZ set (#190)",
 })
 
 test_that("timestamp with time zone is returned correctly (#205)", {
+  skip_if_no_server()
   con <- mariadb_default()
   on.exit(dbDisconnect(con))
 
@@ -63,6 +65,7 @@ test_that("timestamp with time zone is returned correctly (#205)", {
 })
 
 test_that("timestamp without time zone is returned correctly (#221)", {
+  skip_if_no_server()
   con <- mariadb_default()
   on.exit(dbDisconnect(con))
 
@@ -71,6 +74,7 @@ test_that("timestamp without time zone is returned correctly (#221)", {
 })
 
 test_that("timezone is passed on to the connection (#229)", {
+  skip_if_no_server()
   my_tz <- "US/Alaska"
 
   con <- mariadb_default(timezone = my_tz)
@@ -105,6 +109,7 @@ test_that("timezone is passed on to the connection (#229)", {
 
 test_that("warning if time zone not interpretable", {
   skip_on_cran()
+  skip_if_no_server()
 
   expect_warning(con <- mariadb_default(timezone = "+01:00"))
   dbDisconnect(con)

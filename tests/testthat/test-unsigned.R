@@ -1,5 +1,6 @@
 test_that("INT UNSIGNED is returned as numeric over its full range (#412)", {
   skip_on_cran()
+  skip_if_no_server()
 
   con <- mariadb_default()
   on.exit(dbDisconnect(con))
@@ -22,6 +23,7 @@ test_that("INT UNSIGNED is returned as numeric over its full range (#412)", {
 
 test_that("signed INT is still returned as integer", {
   skip_on_cran()
+  skip_if_no_server()
 
   con <- mariadb_default()
   on.exit(dbDisconnect(con))
@@ -40,6 +42,7 @@ test_that("signed INT is still returned as integer", {
 
 test_that("smaller unsigned integer types are still returned as integer", {
   skip_on_cran()
+  skip_if_no_server()
 
   con <- mariadb_default()
   on.exit(dbDisconnect(con))

@@ -147,6 +147,11 @@ respectively.
 The \pkg{RMariaDB} package supports both MariaDB and MySQL servers, but the SQL dialect and other details vary.
 The default is to assume MariaDB if the version is >= 10.0.0, and MySQL otherwise.}
 }
+\value{
+\code{MariaDB()} returns an object of class \link[=MariaDBDriver-class]{MariaDBDriver}.
+\code{dbConnect()} returns an object of class \link[=MariaDBConnection-class]{MariaDBConnection},
+or of its subclass \code{"MySQLConnection"} for a MySQL server.
+}
 \description{
 These methods are straight-forward implementations of the corresponding generic functions.
 }
@@ -229,5 +234,5 @@ if (mariadbHasDefault()) {
 
 }
 \references{
-Configuration files: https://mariadb.com/kb/en/library/configuring-mariadb-with-mycnf/
+Configuration files: "Configuring MariaDB with Option Files" in the MariaDB documentation.
 }

@@ -18,6 +18,10 @@
 
 \S4method{dbUnloadDriver}{MariaDBDriver}(drv, ...)
 }
+\value{
+\code{dbGetInfo()} returns a named list with the driver and client library versions.
+\code{dbIsValid()} and \code{dbUnloadDriver()} return \code{TRUE}.
+}
 \description{
 An MariaDB driver implementing the R database (DBI) API.
 This class should always be initialized with the \code{\link[=MariaDB]{MariaDB()}} function.

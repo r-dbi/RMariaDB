@@ -11,6 +11,10 @@
 #' The older \pkg{RMySQL} package also implements the `"MySQLConnection"` class.
 #' The S4 system is able to distinguish between \pkg{RMariaDB} and \pkg{RMySQL} objects even if both packages are loaded.
 #'
+#' @return `format()` returns a string that describes the connection.
+#' `show()` prints the connection and returns `NULL` invisibly.
+#' `dbGetInfo()` returns a named list with details of the connection.
+#' `dbIsValid()` returns `TRUE` or `FALSE`, and `dbDisconnect()` returns `TRUE` invisibly.
 #' @keywords internal
 MariaDBConnection <- setClass("MariaDBConnection",
   contains = "DBIConnection",

@@ -4,6 +4,8 @@
 #' This function checks if that database is available, and if not, displays an informative message.
 #' `mariadbDefault()` works similarly but throws a testthat skip condition on failure, making it suitable for use in tests.
 #'
+#' @return `mariadbHasDefault()` returns `TRUE` or `FALSE`.
+#' `mariadbDefault()` returns a connection to the default database, an object of class [MariaDBConnection-class].
 #' @export
 #' @examples
 #' if (mariadbHasDefault()) {
