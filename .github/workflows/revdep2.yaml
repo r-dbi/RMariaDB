@@ -617,6 +617,29 @@ jobs:
         uses: cynkra/cynkratemplate/.github/actions/revdep2-driver-env@main
         with:
           not-cran-input: ${{ env.REVDEP2_NOT_CRAN }}
+
+      # A MariaDB server for the reverse dependencies whose tests and examples
+      # use one when it is there, set up as in the `rcc` workflow's
+      # `custom/after-install` hook, before pak installs the client library
+      # with the system requirements (it conflicts with the image's MySQL
+      # server that setup-mariadb replaces). The default connection reaches it
+      # as the runner's user through the socket, with the `test` database that
+      # `mariadbHasDefault()` and RMariaDB's examples use. A stopgap for
+      # RMariaDB (#661), to be aligned with cynkratemplate later.
+      - uses: ankane/setup-mariadb@v1
+        with:
+          mariadb-version: "11.8"
+
+      # `shell: bash` runs with `-e`, so the step fails when the server is not reachable,
+      # and the last call connects as the runner's user, as the default connection does.
+      - name: Create the test database, add time zone info
+        run: |
+          mysql -e "CREATE DATABASE IF NOT EXISTS test; ALTER DATABASE test CHARACTER SET 'utf8'; FLUSH PRIVILEGES;"
+          mysql -D mysql < tools/tz.sql
+          mysql -e "SET GLOBAL time_zone = 'Europe/Zurich';"
+          mysql -e "SELECT VERSION(), CURRENT_USER()"
+        shell: bash
+
       # Two steps, one driver. The install is minutes to an hour and the checks
       # are hours, and as one step the run page could only report their sum --
       # so "shard 14 took five hours" said nothing about whether it spent them
