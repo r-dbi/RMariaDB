@@ -16,6 +16,9 @@ class MariaBinding : public boost::noncopyable {
   boost::container::vector<my_bool> is_null;
   std::vector<MariaFieldType> types;
   std::vector<MYSQL_TIME> time_buffers;
+  // The type of the last non-NULL value bound to each parameter,
+  // -1 before the first one, see type_changed()
+  std::vector<int> last_types;
 
 public:
   MariaBinding();
@@ -27,6 +30,7 @@ public:
   void init_binding(const cpp11::list& params);
   bool bind_next_row();
   bool has_null_string() const;
+  bool type_changed() const;
 
 private:
   void binding_update(int j, enum_field_types type, int size);
