@@ -16,6 +16,8 @@ void MariaBinding::setup(MYSQL_STMT* statement_) {
   types.resize(p);
   is_null.resize(p);
   time_buffers.resize(p);
+  // Keeps the types of earlier bindings
+  last_types.resize(p, -1);
 }
 
 void MariaBinding::init_binding(const cpp11::list& params_) {
@@ -177,6 +179,9 @@ bool MariaBinding::bind_next_row() {
       break;
     }
     is_null[j] = missing;
+    if (!missing) {
+      last_types[j] = types[j];
+    }
   }
 
   mysql_stmt_bind_param(statement, &bindings[0]);
@@ -189,6 +194,17 @@ bool MariaBinding::bind_next_row() {
 bool MariaBinding::has_null_string() const {
   for (size_t j = 0; j < is_null.size(); ++j) {
     if (is_null[j] && (types[j] == MY_STR || types[j] == MY_RAW)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// Whether a parameter of init_binding() has another type
+// than the last non-NULL value bound to it before
+bool MariaBinding::type_changed() const {
+  for (int j = 0; j < p; ++j) {
+    if (last_types[j] >= 0 && last_types[j] != types[j]) {
       return true;
     }
   }

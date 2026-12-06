@@ -1,59 +1,57 @@
 test_that("dbHasCompleted() loop fetches all rows after dbBind() of a query (#602)", {
   con <- mariadbDefault()
   on.exit(dbDisconnect(con))
-  skip_if_mysql_server(con)
 
   rs <- dbSendQuery(con, "SELECT ? AS x")
   on.exit(dbClearResult(rs), add = TRUE, after = FALSE)
 
-  dbBind(rs, list(1:3))
+  dbBind(rs, list(c(1, 2, 3)))
   expect_false(dbHasCompleted(rs))
   expect_equal(dbGetRowCount(rs), 0)
 
-  out <- integer()
+  out <- numeric()
   while (!dbHasCompleted(rs)) {
     out <- c(out, dbFetch(rs, n = 2)$x)
   }
-  expect_equal(out, 1:3)
+  expect_equal(out, c(1, 2, 3))
   expect_equal(dbGetRowCount(rs), 3)
 
-  dbBind(rs, list(4:5))
+  dbBind(rs, list(c(4, 5)))
   expect_false(dbHasCompleted(rs))
   expect_equal(dbGetRowCount(rs), 0)
 
-  out <- integer()
+  out <- numeric()
   while (!dbHasCompleted(rs)) {
     out <- c(out, dbFetch(rs, n = 1)$x)
   }
-  expect_equal(out, 4:5)
+  expect_equal(out, c(4, 5))
   expect_equal(dbGetRowCount(rs), 2)
 })
 
 test_that("dbGetRowCount() counts the rows since the last dbBind() of a query (#602)", {
   con <- mariadbDefault()
   on.exit(dbDisconnect(con))
-  skip_if_mysql_server(con)
 
   rs <- dbSendQuery(con, "SELECT ? AS x")
   on.exit(dbClearResult(rs), add = TRUE, after = FALSE)
 
-  dbBind(rs, list(1:3))
+  dbBind(rs, list(c(1, 2, 3)))
   expect_equal(nrow(dbFetch(rs)), 3)
   expect_equal(dbGetRowCount(rs), 3)
   expect_true(dbHasCompleted(rs))
 
-  dbBind(rs, list(1:2))
+  dbBind(rs, list(c(1, 2)))
   expect_equal(nrow(dbFetch(rs)), 2)
   expect_equal(dbGetRowCount(rs), 2)
   expect_true(dbHasCompleted(rs))
 
   # Rebinding without fetching first
-  dbBind(rs, list(1:4))
-  dbBind(rs, list(1L))
-  expect_equal(dbFetch(rs)$x, 1L)
+  dbBind(rs, list(c(1, 2, 3, 4)))
+  dbBind(rs, list(1))
+  expect_equal(dbFetch(rs)$x, 1)
   expect_equal(dbGetRowCount(rs), 1)
 
-  dbBind(rs, list(integer()))
+  dbBind(rs, list(numeric()))
   expect_true(dbHasCompleted(rs))
   expect_equal(nrow(dbFetch(rs)), 0)
   expect_equal(dbGetRowCount(rs), 0)
