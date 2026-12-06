@@ -73,7 +73,51 @@ jobs:
     container:
       image: ${{ matrix.config.container }}
 
+    # A MariaDB server for the tests and examples, which connect to the `test` database
+    # through the `[rs-dbi]` group of `~/.my.cnf`, see `mariadbHasDefault()`.
+    # 11.8, a `utf8` `test` database and the Europe/Zurich global time zone
+    # as in the `rcc` workflow's `custom/after-install` hook and the VM jobs below;
+    # the image loads the time zone tables itself.
+    # The job container has no MariaDB client, so the health check applies that SQL in the service container,
+    # piped from RMARIADB_INIT_SQL, and the service turns healthy only once it has.
+    # It repeats with every health check; both statements are idempotent.
+    # The password is a throwaway credential for an ephemeral service container, not a secret.
+    # A stopgap for the checks of RMariaDB (#661), to be aligned with cynkratemplate later.
+    services:
+      mariadb:
+        image: mariadb:11.8
+        env:
+          MARIADB_ROOT_PASSWORD: rmariadb
+          MARIADB_DATABASE: test
+          TZ: Europe/Zurich
+          RMARIADB_INIT_SQL: "ALTER DATABASE test CHARACTER SET 'utf8'; SET GLOBAL time_zone = 'Europe/Zurich';"
+        options: >-
+          --health-cmd "healthcheck.sh --connect --innodb_initialized && printenv RMARIADB_INIT_SQL | mariadb -uroot -prmariadb"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 20
+
+    # RMARIADB_TEST_SERVER is for the test gating from the `v1.4-tide` branch,
+    # which makes the server tests and DBItest fail rather than skip when they cannot connect;
+    # it takes effect once that gating is on main.
+    # Until then nothing reads it, and DBItest runs whenever GITHUB_ACTIONS is true.
+    env:
+      RMARIADB_LOAD_DATA_LOCAL_INFILE: "true"
+      RMARIADB_TEST_SERVER: "true"
+
     steps:
+      - name: Point the `[rs-dbi]` group at the MariaDB service
+        run: |
+          cat >> "${HOME}/.my.cnf" <<'CNF'
+          [rs-dbi]
+          host=mariadb
+          port=3306
+          user=root
+          password=rmariadb
+          CNF
+          echo "HOME=${HOME}"
+          cat "${HOME}/.my.cnf"
+
       - uses: cynkra/cynkratemplate/.github/actions/rhub-check@main
         with:
           job-config: ${{ matrix.config.job-config }}
@@ -91,7 +135,35 @@ jobs:
         # Named `config`: `rhub-check` relies on `matrix.config.label`.
         config: ${{ fromJson(needs.setup.outputs.platforms) }}
 
+    # RMARIADB_TEST_SERVER as for the container checks above.
+    env:
+      RMARIADB_LOAD_DATA_LOCAL_INFILE: "true"
+      RMARIADB_TEST_SERVER: "true"
+
     steps:
+      # A MariaDB server on the virtual machine, as in the `rcc` workflow's `custom/after-install` hook,
+      # which the default connection reaches as the runner's user.
+      # On macOS, setup-mariadb puts MariaDB's `mysql_config` on the PATH, so the package links MariaDB's client,
+      # which handles the `unix_socket` authentication; the password user of `custom/after-install`
+      # serves only its Homebrew `mysql-client` configuration, which R-hub does not run.
+      # Seen on `macos-arm64` (run 46317677961: `-lmariadb` from Homebrew's `mariadb@11.8`), not yet on Intel `macos`.
+      # R-hub has no ARM64 Windows platform, the one runner ankane/setup-mariadb does not serve.
+      # A stopgap for the checks of RMariaDB (#661), to be aligned with cynkratemplate later.
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: ankane/setup-mariadb@v1
+        with:
+          mariadb-version: "11.8"
+
+      - name: Create the test database, add time zone info
+        run: |
+          mysql -e "CREATE DATABASE IF NOT EXISTS test; ALTER DATABASE test CHARACTER SET 'utf8'; FLUSH PRIVILEGES;"
+          mysql -D mysql < tools/tz.sql
+          mysql -e "SET GLOBAL time_zone = 'Europe/Zurich';"
+        shell: bash
+
       - uses: cynkra/cynkratemplate/.github/actions/rhub-check@main
         with:
           job-config: ${{ matrix.config.job-config }}
