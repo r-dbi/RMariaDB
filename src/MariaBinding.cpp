@@ -45,10 +45,10 @@ void MariaBinding::init_binding(const cpp11::list& params_) {
       binding_update(j, MYSQL_TYPE_TINY, 1);
       break;
     case MY_INT32:
-      binding_update(j, MYSQL_TYPE_LONG, 4);
+      binding_update(j, MYSQL_TYPE_LONG, 4 * n_rows);
       break;
     case MY_DBL:
-      binding_update(j, MYSQL_TYPE_DOUBLE, 8);
+      binding_update(j, MYSQL_TYPE_DOUBLE, 8 * n_rows);
       break;
     case MY_DATE:
       binding_update(j, MYSQL_TYPE_DATE, sizeof(MYSQL_TIME));
@@ -76,6 +76,8 @@ bool MariaBinding::bind_next_row() {
   if (i >= n_rows) {
     return false;
   }
+
+  R_xlen_t delta = n_rows - i;
 
   for (int j = 0; j < p; ++j) {
     bool missing = false;
@@ -181,7 +183,9 @@ bool MariaBinding::bind_next_row() {
 
   mysql_stmt_bind_param(statement, &bindings[0]);
 
-  i++;
+  mysql_stmt_attr_set(statement, STMT_ATTR_ARRAY_SIZE, &delta);
+
+  i += delta;
   return true;
 }
 
