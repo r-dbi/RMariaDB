@@ -17,6 +17,17 @@ runs:
         brew unlink mariadb-connector-c || true
       shell: bash
 
+    - name: Check curl
+      run: |
+        which curl
+      shell: bash
+
+    - name: Setup tmate session
+      uses: mxschmitt/action-tmate@v3
+      with:
+        detached: true
+        limit-access-to-actor: true
+
     # Version pins follow what ankane's actions support on ubuntu-26.04:
     # MariaDB 12.3 (default) and 11.8, MySQL 8.4 only.
     # 11.8 and 8.4 are also available on the other runner images in the matrix.
