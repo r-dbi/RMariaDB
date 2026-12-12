@@ -48,3 +48,4 @@ src\/RCS
 ^\.ccache$
 ^index\.md$
 ^README\.Rmd$
+^experiments$
