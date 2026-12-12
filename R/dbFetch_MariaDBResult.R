@@ -7,6 +7,14 @@
 #' For data manipulation queries (i.e. queries that do not return data, such as \code{UPDATE}, \code{DELETE}, etc.),
 #' [dbSendStatement()] serves as a counterpart to [dbSendQuery()], while [dbExecute()] corresponds to [dbGetQuery()].
 #'
+#' Fetched atomic columns are ALTREP vectors backed by the fetched data,
+#' which is converted to R values on access.
+#' [saveRDS()] and [serialize()] store them as plain vectors.
+#' As with other packages that use ALTREP,
+#' columns that are still alive when RMariaDB's shared library is unloaded,
+#' e.g. by `pkgload::load_all()` or `devtools::unload()`,
+#' must not be used afterwards.
+#'
 #' @param conn A [MariaDBConnection-class] object.
 #' @param res A [MariaDBResult-class] object.
 #' @inheritParams DBI::sqlRownamesToColumn
