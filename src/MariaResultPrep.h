@@ -23,6 +23,8 @@ class MariaResultPrep : boost::noncopyable, public MariaResultImpl {
 
   int nCols_, nParams_;
   bool bound_, complete_;
+  // Whether names, types and the output binding are set up
+  bool output_ready_;
   bool is_statement_;
 
   std::vector<MariaFieldType> types_;

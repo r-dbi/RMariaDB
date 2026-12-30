@@ -7,7 +7,7 @@
 #include <mysqld_error.h>
 #include "MariaResult.h"
 #include "DeferredWarnings.h"
-#include "MariaDataFrameSink.h"
+#include "MariaChunkSink.h"
 
 MariaResultPrep::MariaResultPrep(
   const DbConnectionPtr& pConn,
@@ -22,6 +22,7 @@ MariaResultPrep::MariaResultPrep(
       nParams_(0),
       bound_(false),
       complete_(false),
+      output_ready_(false),
       is_statement_(is_statement) {
   pStatement_ = mysql_stmt_init(pConn_->get_conn());
   if (pStatement_ == NULL) {
@@ -53,17 +54,8 @@ void MariaResultPrep::send_query(const std::string& sql) {
     bound_ = true;
   }
 
-  if (has_result()) {
-    // Query returns results, so cache column names and types
-    cache_metadata();
-    bindingOutput_.setup(pStatement_, types_);
-
-    unknown_types_.assign(nCols_, false);
-    MYSQL_FIELD* fields = mysql_fetch_fields(pSpec_);
-    for (int i = 0; i < nCols_; ++i) {
-      unknown_types_[i] = nParams_ > 0 && fields[i].type == MYSQL_TYPE_NULL;
-    }
-  }
+  // If the query returns results, cache column names and types
+  update_metadata(true);
 }
 
 void MariaResultPrep::close() {
@@ -88,6 +80,8 @@ void MariaResultPrep::execute() {
   }
   if (!has_result() && !is_statement_) {
     // try again after mysql_stmt_execute, in case pSpec_ == NULL
+    // The caller sets up names, types and the output binding
+    // with update_metadata().
     pSpec_ = mysql_stmt_result_metadata(pStatement_);
   }
   if (!has_result()) {
@@ -121,6 +115,8 @@ void MariaResultPrep::bind(const cpp11::list& params) {
     while (bindingInput_.bind_next_row()) {
       execute();
     }
+    // The metadata may become available only after mysql_stmt_execute()
+    update_metadata(true);
   }
 
   bound_ = true;
@@ -177,7 +173,7 @@ bool MariaResultPrep::fetch_row() {
 }
 
 cpp11::list MariaResultPrep::fetch(int n_max) {
-  MariaDataFrameSink sink(n_max);
+  MariaChunkSink sink(n_max);
   fetch_into(sink);
   return sink.get_data();
 }
@@ -282,8 +278,10 @@ void MariaResultPrep::cache_metadata() {
   nCols_ = mysql_num_fields(pSpec_);
   MYSQL_FIELD* fields = mysql_fetch_fields(pSpec_);
 
+  unknown_types_.assign(nCols_, false);
   for (int i = 0; i < nCols_; ++i) {
     names_.push_back(fields[i].name);
+    unknown_types_[i] = nParams_ > 0 && fields[i].type == MYSQL_TYPE_NULL;
     fields_.push_back(field_info(fields[i]));
 
     bool binary = fields[i].charsetnr == 63;
@@ -329,6 +327,12 @@ void MariaResultPrep::cache_metadata() {
 // The error leaves the column types as they were
 // and skips the remaining parameter sets,
 // so that a later dbFetch() returns no rows and a new dbBind() works.
+//
+// If the metadata appears only after an execution,
+// as for a stored procedure called with parameters,
+// the first call caches the names and types of all columns,
+// treats the placeholder columns as for a first parameter set,
+// and then sets up the output binding once.
 static bool is_null_column(const MYSQL_FIELD& field) {
   if (field.type == MYSQL_TYPE_NULL) {
     return true;
@@ -342,13 +346,25 @@ void MariaResultPrep::update_metadata(bool first_set) {
   if (!has_result()) {
     return;
   }
+  const bool fresh = !output_ready_;
+  if (fresh) {
+    cache_metadata();
+    output_ready_ = true;
+    first_set = true;
+  }
   if (std::find(unknown_types_.begin(), unknown_types_.end(), true) ==
       unknown_types_.end()) {
+    if (fresh) {
+      bindingOutput_.setup(pStatement_, types_);
+    }
     return;
   }
 
   MYSQL_RES* spec = mysql_stmt_result_metadata(pStatement_);
   if (spec == NULL) {
+    if (fresh) {
+      bindingOutput_.setup(pStatement_, types_);
+    }
     return;
   }
   if (static_cast<int>(mysql_num_fields(spec)) != nCols_) {
@@ -417,7 +433,7 @@ void MariaResultPrep::update_metadata(bool first_set) {
     );
   }
 
-  if (types != types_) {
+  if (fresh || types != types_) {
     types_ = types;
     bindingOutput_.setup(pStatement_, types_);
   }

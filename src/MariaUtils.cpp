@@ -1,21 +1,6 @@
 #include "pch.h"
 #include "MariaTypes.h"
 
-cpp11::list df_resize(const cpp11::list& df, int n) {
-  const auto p = df.size();
-
-  cpp11::writable::list out(p);
-  for (R_xlen_t j = 0; j < p; ++j) {
-    out[j] = Rf_lengthgets(df[j], n);
-  }
-
-  out.attr("names") = df.attr("names");
-  out.attr("class") = df.attr("class");
-  out.attr("row.names") = cpp11::integers({ NA_INTEGER, -n });
-
-  return out;
-}
-
 void df_s3(const cpp11::list& df, const std::vector<MariaFieldType>& types) {
   R_xlen_t p = df.size();
 
@@ -45,12 +30,11 @@ void df_s3(const cpp11::list& df, const std::vector<MariaFieldType>& types) {
 
 // Memory leak if cpp11::writable::list is returned?
 // https://github.com/r-dbi/RMariaDB/issues/309
-cpp11::list df_create(
-  const std::vector<MariaFieldType>& types,
+cpp11::writable::list df_create_empty(
   const std::vector<std::string>& names,
   int n
 ) {
-  R_xlen_t p = types.size();
+  R_xlen_t p = names.size();
 
   cpp11::writable::list out(p);
   auto names_utf8 =
@@ -64,6 +48,17 @@ cpp11::list df_create(
   out.attr("class") = "data.frame";
   out.attr("row.names") = cpp11::integers({ NA_INTEGER, -n });
 
+  return out;
+}
+
+cpp11::list df_create(
+  const std::vector<MariaFieldType>& types,
+  const std::vector<std::string>& names,
+  int n
+) {
+  cpp11::writable::list out = df_create_empty(names, n);
+
+  R_xlen_t p = types.size();
   for (R_xlen_t j = 0; j < p; ++j) {
     out[j] = Rf_allocVector(type_sexp(types[j]), n);
   }

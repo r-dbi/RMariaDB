@@ -21,7 +21,7 @@ License: MIT + file LICENSE
 URL: https://rmariadb.r-dbi.org, https://github.com/r-dbi/RMariaDB
 BugReports: https://github.com/r-dbi/RMariaDB/issues
 Depends: 
-    R (>= 2.8.0)
+    R (>= 3.6)
 Imports: 
     bit64,
     blob,
